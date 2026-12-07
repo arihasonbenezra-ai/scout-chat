@@ -255,7 +255,7 @@ export default async function handler(req, res) {
     ].join('\n');
 
     var recruitingKnowledgeText = knowledgeToText(await fetchRecruitingKnowledge());
-    var gapSystem = GAP_SYSTEM;
+    var gapSystem = GAP_SYSTEM + '\n\n' + 'Today is ' + new Date().toISOString().slice(0, 10) + '. Count "present" and "current" roles up to today.';
     if (recruitingKnowledgeText) {
       gapSystem += '\n\nEzzy knowledge base - general recruiting/resume-screening knowledge to inform your judgment (do not cite it in the notes, just use it to judge more like an experienced recruiter would):\n' + recruitingKnowledgeText;
     }

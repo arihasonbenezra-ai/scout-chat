@@ -863,7 +863,7 @@ function syncSpeakBtn(){
   var b = document.getElementById('speakBtn'); if(!b) return;
   var show = MODE === 'trainer' && TRAINER_MODE === 'mock';
   b.classList.toggle('on', show); b.classList.toggle('active', SPEAK.on);
-  b.textContent = SPEAK.on ? 'Voice on' : 'Voice off'; b.setAttribute('aria-pressed', SPEAK.on ? 'true' : 'false');
+  var lbl = b.querySelector('.speak-label'); (lbl || b).textContent = SPEAK.on ? 'Voice on' : 'Voice off'; b.setAttribute('aria-pressed', SPEAK.on ? 'true' : 'false');
 }
 function speakToggle(){ SPEAK.on = !SPEAK.on; try{ localStorage.setItem('ezzyMockVoice', SPEAK.on ? '1' : '0'); }catch(e){} if(!SPEAK.on) speakStop(); syncSpeakBtn(); }
 function speakStop(){ SPEAK.gen++; SPEAK.queue = []; SPEAK.playing = false; if(SPEAK.audio){ try{ SPEAK.audio.pause(); }catch(e){} SPEAK.audio = null; } }

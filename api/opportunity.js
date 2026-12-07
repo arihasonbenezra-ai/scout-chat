@@ -295,6 +295,8 @@ export default async function handler(req, res) {
     var unverified = 0;
     if (hasEvidence && requirements.length) {
       var userContent = [
+        'Today is ' + new Date().toISOString().slice(0, 10) + '. Count "present" and "current" roles up to today.',
+        '',
         'Job requirements:',
         requirements.map(function (r, i) { return (i + 1) + '. [' + r.importance + '] ' + r.requirement; }).join('\n'),
         '',

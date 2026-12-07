@@ -168,7 +168,7 @@ export default async function handler(req, res) {
       body: JSON.stringify({
         model: 'claude-haiku-5-5',
         max_tokens: 2000,
-        system: EXTRACT_SYSTEM,
+        system: EXTRACT_SYSTEM + '\n\n' + 'Today is ' + new Date().toISOString().slice(0, 10) + '. Count "present" and "current" roles up to today.',
         messages: [{ role: 'user', content: userMsg }],
         tools: [EXTRACT_TOOL],
         tool_choice: { type: 'tool', name: 'record_career_claims' }

@@ -1868,7 +1868,7 @@ export default async function handler(req, res) {
       model: MODEL_BY_MODE[mode],
       output_config: { effort: EFFORT_BY_MODE[mode] || 'medium' },
       max_tokens: mode === 'research' ? 4000 : (mode === 'resume' ? 2500 : (mode === 'decide' ? 700 : 1000)),
-      system: systemPromptFor(mode, role, company, knownClaimsText, resumeUnlocked, knowledgeText, decideCtx),
+      system: systemPromptFor(mode, role, company, knownClaimsText, resumeUnlocked, knowledgeText, decideCtx) + '\n\n' + 'Today is ' + new Date().toISOString().slice(0, 10) + '. Count "present" and "current" roles up to today.',
       messages: messages,
       stream: isStreaming
     };
