@@ -7,6 +7,9 @@ export const config = { maxDuration: 60 };
 // Public anon key — same one already embedded in index.html. Not a secret.
 const SUPABASE_URL = 'https://peksgdlfrnymkzlrbsgi.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_rVG6LNvp6Uzs7F6CxSgJlA_zVobq1hy';
+// The coaching library (knowledge_items, question_archetypes) is server-only: read it with the
+// service key. Falls back to the publishable key only if the env var is missing.
+const LIBRARY_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY;
 const ALLOWED_ORIGINS = ['https://app.meetezzy.com', 'https://meetezzy.com', 'https://scout-chat.vercel.app'];
 
 const REQUIREMENTS_SYSTEM = [
@@ -159,7 +162,7 @@ async function fetchRecruitingKnowledge() {
     var res = await fetch(
       SUPABASE_URL + '/rest/v1/knowledge_items?category=eq.recruiting&subject=is.null' +
       '&select=claim,status&order=confidence.desc.nullslast&limit=5',
-      { headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY } }
+      { headers: { apikey: LIBRARY_KEY, Authorization: 'Bearer ' + LIBRARY_KEY } }
     );
     if (!res.ok) return [];
     return await res.json();

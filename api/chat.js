@@ -3,6 +3,9 @@ export const runtime = 'edge';
 // Public anon key — same one already embedded in index.html. Not a secret.
 const SUPABASE_URL = 'https://peksgdlfrnymkzlrbsgi.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_rVG6LNvp6Uzs7F6CxSgJlA_zVobq1hy';
+// The coaching library (knowledge_items, question_archetypes) is server-only: read it with the
+// service key. Falls back to the publishable key only if the env var is missing.
+const LIBRARY_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY;
 const ALLOWED_ORIGINS = ['https://app.meetezzy.com', 'https://meetezzy.com', 'https://scout-chat.vercel.app'];
 const ANON_MESSAGE_LIMIT = 8;
 
@@ -1086,7 +1089,7 @@ async function fetchKnowledgeItems(category, role) {
       filter += '&subject=is.null';
     }
     var res = await fetch(SUPABASE_URL + '/rest/v1/knowledge_items?' + filter, {
-      headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY }
+      headers: { apikey: LIBRARY_KEY, Authorization: 'Bearer ' + LIBRARY_KEY }
     });
     if (!res.ok) return [];
     return await res.json();
@@ -1105,7 +1108,7 @@ async function fetchScreeningRules(family) {
       ? '&or=(subject.is.null,subject.eq.' + encodeURIComponent(family) + ')'
       : '&subject=is.null';
     var res = await fetch(SUPABASE_URL + '/rest/v1/knowledge_items?' + filter, {
-      headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY }
+      headers: { apikey: LIBRARY_KEY, Authorization: 'Bearer ' + LIBRARY_KEY }
     });
     if (!res.ok) return [];
     return await res.json();
@@ -1138,7 +1141,7 @@ async function fetchQuestionArchetypes(role, interviewType) {
       filter += '&role=is.null';
     }
     var res = await fetch(SUPABASE_URL + '/rest/v1/question_archetypes?' + filter, {
-      headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY }
+      headers: { apikey: LIBRARY_KEY, Authorization: 'Bearer ' + LIBRARY_KEY }
     });
     if (!res.ok) return [];
     return await res.json();
