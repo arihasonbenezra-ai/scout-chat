@@ -1,3 +1,10 @@
+// Model replies are markdown rendered to HTML; clean it before it touches the page so
+// text steered by a job posting or pasted content can't run script in the user's session.
+// No sanitizer loaded -> throw, and every caller falls back to plain text.
+function safeMarkdown(text){
+  if(!window.DOMPurify || !DOMPurify.sanitize) throw new Error('sanitizer missing');
+  return DOMPurify.sanitize(marked.parse(text));
+}
 
 var PROXY_URL='/api/chat';
 var EXTRACT_URL='/api/extract';
@@ -471,7 +478,7 @@ function addMsg(role,text){
     av.textContent='E';
     var bub=document.createElement('div');
     bub.className='msg-bot';
-    if(text){try{bub.innerHTML=marked.parse(text);}catch(e){bub.textContent=text;} externalizeLinks(bub);}
+    if(text){try{bub.innerHTML=safeMarkdown(text);}catch(e){bub.textContent=text;} externalizeLinks(bub);}
     node.appendChild(av);
     node.appendChild(bub);
   }
@@ -490,7 +497,7 @@ function externalizeLinks(el){
 function setBubbleText(node,text){
   var bub=node.querySelector('.msg-bot');
   if(bub){
-    try{bub.innerHTML=marked.parse(text);}catch(e){bub.textContent=text;}
+    try{bub.innerHTML=safeMarkdown(text);}catch(e){bub.textContent=text;}
     externalizeLinks(bub);
   } else {
     node.textContent=text;

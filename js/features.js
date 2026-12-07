@@ -863,7 +863,7 @@ async function dashShowSession(id, label, backLabel, backFn){
         if(t.length > 600) t = t.slice(0, 600) + ' \u2026';
         inner += '<div class="sess-msg user">' + escapeHtml(t) + '</div>';
       } else {
-        var rendered; try{ rendered = marked.parse(m.content || ''); }catch(e){ rendered = escapeHtml(m.content || ''); }
+        var rendered; try{ rendered = safeMarkdown(m.content || ''); }catch(e){ rendered = escapeHtml(m.content || ''); }
         inner += '<div class="sess-msg bot">' + rendered + '</div>';
       }
     });

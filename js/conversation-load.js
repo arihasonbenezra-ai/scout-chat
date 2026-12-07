@@ -103,7 +103,7 @@ function addMsgWithoutSave(role, text){
     av.textContent = 'E';
     var bub = document.createElement('div');
     bub.className = 'msg-bot';
-    if(text){ try{ bub.innerHTML = marked.parse(text); }catch(e){ bub.textContent = text; } externalizeLinks(bub); }
+    if(text){ try{ bub.innerHTML = safeMarkdown(text); }catch(e){ bub.textContent = text; } externalizeLinks(bub); }
     node.appendChild(av);
     node.appendChild(bub);
   }
