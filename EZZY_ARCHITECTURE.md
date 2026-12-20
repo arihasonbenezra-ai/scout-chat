@@ -1,57 +1,162 @@
-# Ezzy Recommended Architecture
+# Ezzy: build and architecture
 
-Principle: this is an **evolution**, not a rewrite. Every recommendation below is scoped to what Phase 1–2 of the roadmap actually needs. Anything from the original directive that implies infrastructure Phase 1–2 doesn't need (graph databases, multi-agent orchestration, a market-scraping pipeline) is deliberately deferred — see "What we are explicitly not building yet."
+How Ezzy is built and deployed today. Current as of 2026-12-20 (commit 4365f95).
+The September 2026 version of this file was a set of recommendations; most of them have since been built, and git history keeps the original.
 
-## 1. Close the open proxy (do this first, independent of everything else)
+## At a glance
 
-**Problem it solves**: `api/chat.js` currently accepts any request and forwards it to Anthropic with the site's API key — no auth, no rate limit, `Access-Control-Allow-Origin: *`. This is a live cost/abuse exposure, not a hypothetical one.
+| Piece | What it is |
+|---|---|
+| App | `app.meetezzy.com`: this repo. Plain HTML, CSS and JavaScript, no framework, no build step |
+| Server | Vercel serverless functions in `api/` (Node runtime) |
+| Database and auth | Supabase (Postgres, row-level security, email and password auth) |
+| AI | Anthropic Claude API, called only from the server |
+| Payments | Stripe Checkout, plus a webhook |
+| Voice | Interviewer voice: Google Cloud Text-to-Speech, through the server. Voice input: the browser's own speech recognition |
+| Job listings | Public Greenhouse, Lever, Ashby (and similar) job-board feeds, synced daily |
+| Marketing site | `meetezzy.com`: a separate repo at `~/code/ezzy-landing` |
 
-**Fix**: require a valid Supabase session JWT (verify with the Supabase project's JWT secret or `auth.getUser()` server-side) before proxying, restrict `Access-Control-Allow-Origin` to the real origin, and constrain the forwarded body to an allowlist of models/fields the app actually uses (don't relay the client's body verbatim). Add a basic per-user rate limit (even an in-memory/edge-KV sliding window is enough at current scale).
+## Build and deploy
 
-- **Data model**: none new.
-- **Dependencies**: Supabase server-side verification (already have the JS client; add `@supabase/ssr` or manual JWT verification).
-- **Failure modes**: unauthenticated requests now correctly 401 instead of silently costing money.
-- **Cost implications**: this *saves* money — it is the fix for an active leak.
-- **Migration strategy**: none needed, it's additive validation in one file.
-- **Testing strategy**: manual curl test with/without a valid token before and after deploy.
+There is no build step: the files in the repo are the files that get served.
 
-## 2. Career Brain v0 as relational tables + JSONB evidence, not a graph database
+1. Push to `main` on GitHub.
+2. Vercel deploys automatically, usually live within a minute.
+3. Static files (`index.html`, `js/`, `admin.html`, `email/`) are served as they are. Each file in `api/` without a leading underscore becomes one serverless function.
 
-**Problem it solves**: today there is no structured user model at all — see [EZZY_CAREER_BRAIN.md](EZZY_CAREER_BRAIN.md) for the schema.
+Things that break silently if skipped:
 
-**Why relational, not graph**: the directive's "Career Graph" concept (Person → Experience → Skills → Achievements → Competencies → Target Roles → Companies) is real and worth designing for, but at current data volumes (a handful of tables, single-digit-thousands of rows at most) a graph database (Neo4j, etc.) adds an entire new operational dependency, deployment target, and query language for zero present benefit. Postgres with foreign keys plus JSONB `evidence` columns expresses the same relationships and is queryable with plain SQL joins. Revisit graph infrastructure only if/when the traversal queries ("find people whose profile resembles X") become a real, frequent product need — not before.
+- **Bump the cache key when you edit a JS file.** `index.html` loads each one as `/js/NAME.js?v=HASH`. After an edit, set `HASH` to the first 8 characters of `shasum js/NAME.js`, or phones and browsers keep running the old file.
+- **Load-check before pushing.** A syntax check is not enough. Copy the `js/` files in load order (below) to `blk0.js`, `blk1.js` and so on, then run `node ~/.cache/ezzy-tools/vm_all.js <dir> <count>`. It must print `done` with no `ERROR` lines.
+- **Run `node --check` on any edited file in `api/`.**
+- **Vercel's 12-function cap.** The project is at exactly 12 functions. A new endpoint must be an `action` on an existing function, with the code in a file whose name starts with `_` (for example `api/_directions.js`, served through `api/extract.js`).
+- **Database migrations are not applied by deploy.** See Database below.
 
-- **Data model**: see EZZY_CAREER_BRAIN.md.
-- **APIs**: new Supabase tables, read/written via the existing Supabase JS client — no new API layer needed.
-- **Dependencies**: none beyond what's already provisioned (Supabase).
-- **Failure modes**: extraction writes bad/duplicate data — mitigate with an idempotent upsert keyed on (user_id, claim_type, normalized_claim) and a confidence-merge rule rather than blind insert.
-- **Cost implications**: negligible storage cost; the real cost is the extraction LLM calls (see AI architecture doc — use Haiku).
-- **Security/privacy**: this table stores the same class of sensitive data (resume/skills/goals) already stored today in `conversations.resume_text` — no new privacy tier, but it does mean more places PII lives, so RLS policies (`user_id = auth.uid()`) must be applied to every new table, same as presumably exists on `conversations`/`messages` today (verify this — it wasn't visible from the client code and should be confirmed directly in Supabase).
-- **Migration strategy**: write these as actual SQL migration files checked into the repo (`/supabase/migrations/`) — today's schema exists only live in Supabase with no source-of-truth in git, which should be fixed as part of this work regardless of Career Brain.
-- **Testing strategy**: seed a fixture user + fixture resume, assert the extraction produces the expected rows.
+Environment variables (set in Vercel; never in the repo):
 
-## 3. Extraction as a distinct AI call type, not part of the chat call
+| Variable | Used for |
+|---|---|
+| `ANTHROPIC_API_KEY` | All model calls. When it expires, every AI feature fails, which is what caused the 2026-11-06 outage |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server reads and writes that bypass row-level security, including the coaching library |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Checkout and the webhook |
+| `GOOGLE_TTS_SA_JSON` (or `GOOGLE_TTS_API_KEY`) | Interviewer voice |
+| `CRON_SECRET` | Protects the daily job sync |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `ADMIN_SESSION_SECRET` | `/admin` login |
+| `INGEST_SECRET` | Protects `api/ingest-knowledge` |
 
-**Problem it solves**: today, Claude only ever talks *to* the user. Nothing turns a conversation into structured facts.
+The Supabase URL and publishable key are in `js/supabase-init.js` and are public by design. Row-level security is what protects the data.
 
-**Design**: after a resume paste, or at natural checkpoints in Practice/STAR/Mock (e.g. every 3rd exchange, or on mode-exit), fire a second, separate Claude call (Haiku, cheap, JSON-mode/structured-output) whose only job is "extract any new skills/achievements/goals/preferences mentioned in this exchange, with a confidence and a quote as evidence." This is a **server-side** call (add a small `api/extract.js` Edge Function alongside `api/chat.js`), not a client-side one, so extraction prompts aren't visible/tamperable the way today's coaching prompts are.
+`vercel.json` holds one rewrite (`/admin` to `admin.html`) and one cron job (`/api/jobs-sync` daily at 09:00 UTC).
 
-- See [EZZY_AI_ARCHITECTURE.md](EZZY_AI_ARCHITECTURE.md) for full detail.
+## Front end
 
-## 4. Basic analytics
+`index.html` holds the markup, all the CSS and two small inline scripts. Libraries come from CDNs: supabase-js v2, marked 12 (markdown), DOMPurify 3.2.4 (sanitizing), pdf.js 3.11 (reading resume PDFs) and jsPDF 2.5 (exports).
 
-**Problem it solves**: no visibility into activation/retention/mode usage today.
+The app's own code lives in `js/` as plain global scripts. Load order matters, because later files call functions defined in earlier ones:
 
-**Design**: add a minimal, privacy-conscious event log — either a lightweight self-hosted table (`events(user_id, event_name, mode, created_at, metadata jsonb)`) written via the existing Supabase client, or a hosted product-analytics tool (PostHog has a generous free tier and a simple client SDK) if the team wants funnels/retention charts without building them. Given the team is small, a hosted tool is the pragmatic choice; the in-house `events` table is the fallback if they'd rather not add a third-party script.
+| Order | File | Contents |
+|---|---|---|
+| 1 | `supabase-init.js` | Creates `window.supabaseClient` |
+| 2 | `face.js` | The animated Ezzy face |
+| 3 | `app-core.js` | Chat engine: modes, sending, streaming, `safeMarkdown`, voice, resume drop |
+| 4 | `auth.js` | Sign-in and sign-up modal |
+| 5 | `auth-session.js` | Session state, user menu, cancel and delete account |
+| 6 | `onboarding.js` | First-run name and target steps |
+| 7 | `conversations.js` | Saving sessions |
+| 8 | `conversation-load.js` | Reopening past sessions |
+| 9 | `signup-bridge.js` | Carries a signed-out session into a new account |
+| 10 | `features.js` | My Career dashboard, Roles for you, Opportunities, Directions, pricing modal, help page |
 
-## 5. What we are explicitly not building yet
+Rules:
 
-- **Graph database** — deferred, see above.
-- **Multi-agent orchestration framework** (the "8 agents" architecture in the original directive) — with one small proxy and one small team, a handful of distinct prompts/call-types (coach, extractor, matcher — added one at a time as phases land) achieves the same outcome without the coordination overhead of an agent framework. Revisit only if/when there are genuinely parallel, long-running, tool-using workflows (e.g. autonomous job discovery) that a simple function call can't express.
-- **Market Brain / job scraping pipeline** — this is a standalone data-acquisition product (scraping job boards/company pages raises real ToS and legal questions, and labor-market/compensation data are normally licensed from a vendor, not scraped). Do not build this until Phase 3, and even then, start with user-pasted job descriptions (zero acquisition cost, zero legal exposure) before ever considering autonomous discovery.
-- **Vector search/embeddings** — not needed until there's a corpus large enough to need semantic retrieval (e.g. matching a user against thousands of ingested job descriptions). A handful of structured tables and direct SQL filters cover Phase 1–3.
-- **New frontend framework/rewrite** — the single-file app is not what's limiting the roadmap below; don't spend the first month of "career brain" work re-platforming the UI instead of shipping the actual feature.
+- **Chat replies are never put into the page without sanitizing.** Every markdown render goes through `safeMarkdown()` in `app-core.js` (marked, then DOMPurify). Never call `marked.parse` straight into `innerHTML`.
+- **Other text from users or the database goes through `escapeHtml()`.**
+- **Phone layout lives in `@media` blocks in `index.html` at 420, 600 and 640px.** It was checked screen by screen at 390x844 on 2026-12-07.
 
-## 6. Environments
+## Server functions (`api/`)
 
-Add a second Supabase project (or at minimum a separate schema) for development, so schema changes for Career Brain v0 can be tested without touching production user data. This is a prerequisite for #2 above, not optional.
+| Function | What it does |
+|---|---|
+| `chat.js` | The coach. Builds the system prompt on the server for each mode (Practice, STAR, Mock, Resume, Research, Decide), streams the reply, scores sessions against rubrics, saves STAR stories, writes learn cards. Also serves `action: 'tts'` (interviewer voice) |
+| `extract.js` | Reads a resume into structured claims and profile fields. Also serves `action: 'directions'` (from `_directions.js`) |
+| `gap-analysis.js` | Resume review against a pasted job posting: requirements, evidence and gaps |
+| `opportunity.js` | Saves an opportunity, reads the posting and runs the fit check. Also serves `action: 'wants'` ("Is it for you?", from `_wants.js`) |
+| `opportunity-fixes.js` | "Show me how to fix these": resume edits per gap, each checked against the resume text |
+| `company-ratings.js` | Employer rating chips, from search results and cached |
+| `jobs-sync.js` | Daily cron: refreshes `job_listings` from the feeds in `job_sources`, then hands any unfinished work to a fresh call of itself |
+| `create-checkout-session.js` | Starts a Stripe Checkout session |
+| `stripe-webhook.js` | Updates `subscriptions` when Stripe says a payment or cancellation happened. Kept on Node because it needs the raw request body |
+| `account.js` | Self-serve `cancel`, `delete` (account) and `delete_session` |
+| `admin.js` | `/admin` `login` and `grant` (temporary free access) |
+| `ingest-knowledge.js` | Admin-only: adds one source page to the coaching library |
+
+Files starting with `_` are helpers, not endpoints. `_jobs.js` holds the feed readers, pay parsing and level and family detection.
+
+Every function that costs money checks the Supabase session token first. Signed-out use is rate-limited through `anon_rate_limit`. Functions that call models use the Node runtime with a 60-second limit. The Edge runtime cut long calls off at 25 seconds with no response.
+
+## AI
+
+All prompts live on the server. The browser sends a mode and the conversation, never a system prompt or a model name.
+
+| Use | Model |
+|---|---|
+| Mock, Resume review, Research | `claude-sonnet-5-5`, with server-side fallback enabled |
+| Practice, STAR, Decide | `claude-haiku-5-5` |
+| Structured reads (extraction, fit, gaps, fixes, directions, wants, scoring, STAR capture) | `claude-haiku-5-5`, forced tool call with a fixed schema |
+| Employer ratings | `claude-haiku-4-5` |
+
+Effort per mode is set in `EFFORT_BY_MODE` in `chat.js`. Research uses Anthropic's web search tool.
+
+The rules that shape every AI feature:
+
+- **Nothing ungrounded.** Every claim, score or fix must point to the person's own words, resume or a source. This is enforced in code, not just asked for in prompts. For example, resume quotes are matched against the real resume text and downgraded to "Ezzy's guess" when not found, and fixes that fail the check are regenerated or dropped.
+- **Today's date goes into every prompt that reasons about time**, so "2022 to present" is counted correctly.
+- **Model and API errors are shown on screen.** Vercel logs are hard to get at, so the on-screen error text is usually the fastest way to diagnose a problem.
+
+Coaching library: `knowledge_sources`, `knowledge_items` and `question_archetypes` hold interview and recruiting knowledge fed into prompts. Since migration 0034 they can only be read with the service key.
+
+## Database (Supabase)
+
+Every user table has row-level security keyed on `auth.uid()`.
+
+| Area | Tables |
+|---|---|
+| Career profile | `career_profile`, `career_claims`, `career_stories`, `career_opportunities`, `career_outcomes`, `career_decisions` |
+| Sessions and scores | `conversations`, `messages`, `profiles` (older tables), `prep_scores`, `resume_scores`, `resume_gap_analyses` |
+| Plans | `subscriptions`, `anon_rate_limit` |
+| Coaching library | `knowledge_sources`, `knowledge_items`, `question_archetypes`, `scoring_rubrics` (server-only) |
+| Jobs | `job_sources`, `job_listings` (full-text search on `title_tsv`), `role_summary()` function, `company_ratings`, `company_research_cache` |
+
+Migrations live in `supabase/migrations/` (0001 to 0034). **They are applied by hand: paste the SQL into the Supabase SQL editor.** Never run `supabase db push`, because the remote migration history is empty and it would try to re-run everything. Two different files share the number 0033.
+
+Seed data for the job feeds (company lists and the mapped sources) is in `supabase/seed/`. Branded auth emails are in `supabase/email-templates/`.
+
+## Plans and gating
+
+Free, Resume Review ($9.99, one-time) and Career ($19.99 a month, everything). The plan is read from `subscriptions`. The client uses it to show or hide features (`isCareerPlan()` in `features.js`). The server enforces it again and returns `upgrade_required`, which opens the pricing modal. `job_search` is a retired plan still recognized for old rows.
+
+## Job listings (Roles for you)
+
+1. `jobs-sync` pulls open roles from about 185 company job boards with public feeds.
+2. It stores title, location, remote, posted pay, level and family in `job_listings`.
+3. Roles for you searches titles for the person's target as an exact phrase. A listing only counts when the target appears word for word ("Product Manager" matches "Senior Product Manager, Payments", but not "Product Marketing Manager").
+4. Results are ranked by freshness, then location, level and remote fit.
+5. Pulling from company careers pages (not public feeds) is not approved. It needs a decision from Ari and a lawyer.
+
+## Other things in the repo
+
+| Path | What it is |
+|---|---|
+| `admin.html` | Admin page at `/admin` |
+| `email/invite.html` | Invite email builder |
+| `email/social/` | Instagram post templates and reels. Source and pipeline in `email/social/src` |
+| `marketing/` | Rendered reels and posts. Git-ignored on purpose |
+| `EZZY_CAREER_BRAIN.md`, `EZZY_ROADMAP.md`, `EZZY_UX_STRATEGY.md`, `EZZY_PRODUCT_AUDIT.md` | Earlier planning documents. Useful background, but not kept current |
+| `index.html.bak.*`, `fix.py`, `scout-proxy/` (empty) | Leftovers from early work. Safe to delete |
+
+## Known limits
+
+- **No automated tests.** Checks are the load-check, `node --check`, and walking the live site at phone size with a throwaway account (deleted afterwards).
+- **No separate development database.** Changes are checked against production with throwaway accounts.
+- **At the Vercel function cap.** New server features go behind an `action` on an existing function.
+- **Spend limits.** Anthropic and Vercel spend caps should be set in their dashboards.
