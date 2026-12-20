@@ -929,20 +929,15 @@ function dashSetRoleQuery(){
 function roleTokens(title){
   return String(title || '').toLowerCase().replace(/[^a-z0-9+#\s]/g, ' ').split(/\s+/).filter(function(t){ return t.length >= 2 && !ROLE_SKIP.test(t); });
 }
-function roleStem(t){ return t.length > 4 ? t.replace(/(ing|ers|er|ors|or|s)$/, '') : t; }
-function roleHas(stems, tok){
-  var st = roleStem(tok);
-  return stems.some(function(x){ return x === st || (st.length >= 4 && x.length >= 4 && (x.indexOf(st) === 0 || st.indexOf(x) === 0)); });
-}
 // Score one listing against the target. Returns null when the core of the
 // title (its last word: recruiter, engineer, designer...) is not there.
 function rankRole(l, p, toks){
-  var stems = roleTokens(l.title).map(roleStem);
-  var head = toks[toks.length - 1];
-  if(!head || !roleHas(stems, head)) return null;
-  var hits = toks.filter(function(t){ return roleHas(stems, t); });
-  var score = 5 + 2 * hits.length + (hits.length === toks.length ? 3 : 0);
-  var why = [hits.length === toks.length ? 'Title matches your target' : 'Close to your target title'];
+  // The target has to appear as a phrase, word for word: "Product Manager"
+  // matches "Senior Product Manager, Payments" but not "Product Marketing
+  // Manager" or "Production Manager" (Ari, 2026-12-20: loose matches hurt trust).
+  if(!toks.length || !rolePhraseIn(roleTokens(l.title), toks)) return null;
+  var score = 5 + 2 * toks.length + 3;
+  var why = ['Title matches your target'];
   if(p.target_level && l.level){
     if(l.level === p.target_level){ score += 2; why.push(p.target_level.charAt(0).toUpperCase() + p.target_level.slice(1) + ' level'); }
     else score -= 1;
@@ -993,6 +988,19 @@ function roleInTargetLocation(l, p){
   }
   return '';
 }
+// Word-for-word, in order, side by side; a trailing s is allowed ("Managers").
+function rolePhraseIn(words, toks){
+  var same = function(w, t){ return w === t || w === t + 's'; };
+  for(var i = 0; i + toks.length <= words.length; i++){
+    var ok = true;
+    for(var j = 0; j < toks.length; j++){ if(!same(words[i + j], toks[j])){ ok = false; break; } }
+    if(ok) return true;
+  }
+  return false;
+}
+// What the database searches for: the whole title as a phrase, so the
+// newest-400 cap is spent on real matches, not every "manager" posting.
+function roleSearch(p){ var toks = roleTokens(p.target_role_title); return toks.length > 1 ? '"' + toks.join(' ') + '"' : (toks[0] || ''); }
 function roleHead(p){ var toks = roleTokens(p.target_role_title); return toks.length ? toks[toks.length - 1] : ''; }
 function roleKey(p){ return roleTokens(p.target_role_title).join(' ') + '|' + (p.target_level || '') + '|' + (p.target_work_type || '') + '|' + (p.target_locations || []).join(','); }
 // Everything matching the head word, counted on the server (migration
@@ -1004,7 +1012,7 @@ async function roleSummary(p){
   if(!head || !window.supabaseClient) return null;
   var key = roleKey(p);
   if(DASH_ROLES && DASH_ROLES.key === key && DASH_ROLES.summary) return DASH_ROLES.summary;
-  var r = await window.supabaseClient.rpc('role_summary', { q: head, places: roleTargetPlaces(p) });
+  var r = await window.supabaseClient.rpc('role_summary', { q: roleSearch(p), places: roleTargetPlaces(p) });
   if(r.error){ console.error('roles summary', r.error); return null; }
   var s = r.data || {};
   var summary = { all: s.all || 0, remote: s.remote || 0, mine: s.mine || 0, places: {}, levels: s.levels || {} };
@@ -1028,7 +1036,7 @@ async function dashFetchRoles(p, oppUrls){
   var build = function(orderCol){
     var q = window.supabaseClient.from('job_listings')
       .select('id,company,title,location,remote,url,posted_at,first_seen_at,level,family,comp_min,comp_max,comp_currency,comp_interval')
-      .eq('active', true).textSearch('title_tsv', head, { type: 'websearch' });
+      .eq('active', true).textSearch('title_tsv', roleSearch(p), { type: 'websearch' });
     if(ROLE_FILTER.pay) q = q.not('comp_min', 'is', null);
     if(loc === 'remote') q = q.eq('remote', true);
     else if(loc === 'mine'){
