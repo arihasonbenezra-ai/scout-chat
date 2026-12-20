@@ -1,0 +1,50 @@
+{
+ "lines": [
+  {
+   "line": "This answer gets people rejected. \"We kind of improved the whole process.\"",
+   "start": 0.128,
+   "end": 4.8
+  },
+  {
+   "line": "One follow-up question sinks a lot of candidates. \"What did you do, specifically?\"",
+   "start": 5.8,
+   "end": 10.241
+  },
+  {
+   "line": "Stop saying \"we\" in your interviews.",
+   "start": 11.216,
+   "end": 13.04
+  },
+  {
+   "line": "Vague answers don't land. Hiring managers want what you did, and what changed.",
+   "start": 13.827,
+   "end": 18.8
+  },
+  {
+   "line": "Ezzy runs your mock interview like a real one.",
+   "start": 19.333,
+   "end": 22.24
+  },
+  {
+   "line": "It catches the vague answer, and asks the follow-up.",
+   "start": 22.613,
+   "end": 25.28
+  },
+  {
+   "line": "Then it gives you the one thing to fix.",
+   "start": 25.584,
+   "end": 27.84
+  },
+  {
+   "line": "Try it free at meet ezzy dot com.",
+   "start": 28.53,
+   "end": 30.8
+  }
+ ],
+ "subs": {
+  "\"We kind": 2.2,
+  "\"What did": 8.4,
+  "\"we\"": 11.64
+ },
+ "total": 30.8
+}

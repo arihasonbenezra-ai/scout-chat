@@ -152,7 +152,6 @@ Free, Resume Review ($9.99, one-time) and Career ($19.99 a month, everything). T
 | `email/social/` | Instagram post templates and reels. Source and pipeline in `email/social/src` |
 | `marketing/` | Rendered reels and posts. Git-ignored on purpose |
 | `EZZY_CAREER_BRAIN.md`, `EZZY_ROADMAP.md`, `EZZY_UX_STRATEGY.md`, `EZZY_PRODUCT_AUDIT.md` | Earlier planning documents. Useful background, but not kept current |
-| `index.html.bak.*`, `fix.py`, `scout-proxy/` (empty) | Leftovers from early work. Safe to delete |
 
 ## Known limits
 

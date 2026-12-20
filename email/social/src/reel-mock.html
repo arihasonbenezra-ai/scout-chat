@@ -1,0 +1,75 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;padding:0}
+body{width:1080px;height:1920px;background:#F5EAE3;font-family:-apple-system,BlinkMacSystemFont,"Inter","Helvetica Neue",Arial,sans-serif;color:#111;overflow:hidden;position:relative}
+#face{position:absolute;left:50%;top:470px;width:420px;height:420px;margin-left:-210px;transform-origin:50% 50%}
+.line{position:absolute;left:96px;right:96px;top:1000px;text-align:center;opacity:0}
+.h{font-size:80px;font-weight:800;letter-spacing:-.035em;line-height:1.05}
+.s{font-size:40px;line-height:1.35;color:#333;margin-top:22px}
+.url{font-size:56px;font-weight:700;color:#E8705F;letter-spacing:-.01em}
+.pill{display:inline-block;margin-top:34px;background:#111;color:#fff;border-radius:999px;padding:22px 44px;font-size:38px;font-weight:700}
+.brand{position:absolute;left:84px;top:84px;display:flex;align-items:center;gap:18px;font-size:40px;font-weight:700}
+.brand svg{width:64px;height:64px}
+.bub{margin-top:56px;display:flex;align-items:flex-end;gap:18px;text-align:left}
+.bub .b{font-size:44px;line-height:1.3;padding:30px 38px;border-radius:40px;max-width:720px}
+.bub.ez .b{background:#F26B5E;color:#111;border-bottom-left-radius:10px}
+.bub.you{justify-content:flex-end}
+.bub.you .b{background:#fff;color:#333;border-bottom-right-radius:10px}
+.bub svg{width:72px;height:72px;flex:none}
+.who{font-size:28px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8a7a72;margin-bottom:10px}
+.vague{background:linear-gradient(transparent 62%,rgba(242,107,94,.45) 62%);background-repeat:no-repeat;background-size:0% 100%}
+.flag{display:inline-block;margin-top:26px;font-size:34px;font-weight:700;color:#E8705F}
+.card{margin:56px auto 0;background:#fff;border-radius:40px;padding:44px 48px;text-align:left;max-width:760px}
+.card .k{font-size:28px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#E8705F}
+.card .v{font-size:48px;font-weight:700;line-height:1.25;margin-top:14px;letter-spacing:-.015em}
+</style></head><body>
+<div class="brand" id="brand"><svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><circle cx="16" cy="16" r="14" fill="#F26B5E"/><circle cx="11" cy="14" r="1.8" fill="#111"/><circle cx="21" cy="15" r="1.8" fill="#111"/><path d="M 12.5 21 Q 16 23.8 19.5 21" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round"/></svg><span>Ezzy.</span></div>
+<svg id="face" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="16" cy="16" r="14" fill="#F26B5E"/>
+  <g id="eyes"><circle id="eL" cx="11" cy="14" r="1.8" fill="#111"/><circle id="eR" cx="21" cy="15" r="1.8" fill="#111"/></g>
+  <path id="mouth" d="M 12.5 21 Q 16 23.8 19.5 21" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round"/>
+</svg>
+<div class="line" id="t0"><div class="h">Practice with someone who pushes back.</div></div>
+<div class="line" id="t1"><div class="h">Mock interviews, run like a real hiring manager.</div></div>
+<div class="line" id="t2"><div class="h">It asks the follow-up.</div>
+  <div class="bub ez"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#F26B5E"/><circle cx="11" cy="14" r="1.8" fill="#111"/><circle cx="21" cy="15" r="1.8" fill="#111"/><path d="M 12.5 21.5 L 19.5 21.5" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round"/></svg><div class="b">What did <b>you</b> do, specifically?</div></div></div>
+<div class="line" id="t3"><div class="h">It catches the vague answer.</div>
+  <div class="bub you"><div class="b">We <span class="vague" id="vg">kind of improved the whole process</span>.</div></div>
+  <div class="flag" id="flag">Vague. What changed, and by how much?</div></div>
+<div class="line" id="t4"><div class="h">Then one thing to change.</div><div class="s">Not a pep talk.</div>
+  <div class="card"><div class="k">Change one thing</div><div class="v">Lead with the number you moved, then how.</div></div></div>
+<div class="line" id="t5"><div class="h">Practice before it counts.</div><div class="url" style="margin-top:40px">meetezzy.com</div><div><span class="pill">Try it free</span></div></div>
+<script>
+var OFF=0.5, RAW=[0.128,4.311,8.4,12.587,19.984,25.831], SUB=[10.56,15.28,18.064,22.1].map(function(x){return x+OFF;}), C=RAW, END=29.84+OFF, TOTAL=END+3.0;
+var WIN=C.map(function(c,i){ return [c+OFF, i<C.length-1 ? C[i+1]+OFF : TOTAL]; });
+var BLINKS=[2.6, 7.0, 11.9, 17.2, 21.4, 27.0, 31.4];
+function ease(x){ return x<0?0:x>1?1:1-Math.pow(1-x,3); }
+function lerp(a,b,x){ return a+(b-a)*x; }
+function seek(t){
+  var sc=0.6+0.4*ease(t/0.9), bob=Math.sin(t*1.6)*8;
+  var f=document.getElementById('face'); f.style.transform='translateY('+bob+'px) scale('+sc+')'; f.style.opacity=Math.min(1,t/0.5);
+  var blink=1; BLINKS.forEach(function(b){ var d=t-b; if(d>=0&&d<0.18) blink=Math.abs(d-0.09)/0.09; });
+  // skeptical squint while it probes (follow-up + vague answer)
+  var sk=Math.min(ease((t-WIN[2][0])/0.4), 1-ease((t-WIN[4][0]+0.1)/0.5));
+  var open=Math.max(0.08, blink*(1-0.45*sk));
+  document.getElementById('eyes').setAttribute('transform','translate(0 '+(14.5*(1-open))+') scale(1 '+open+')');
+  // mouth: smile -> flat while probing -> big smile at the end
+  var big=ease((t-WIN[5][0])/1.0);
+  var cy=lerp(23.8,21.4,sk)+1.8*big, dx=0.9*big;
+  document.getElementById('mouth').setAttribute('d','M '+(12.5-dx)+' '+lerp(21,21.4,sk)+' Q 16 '+cy+' '+(19.5+dx)+' '+lerp(21,21.4,sk));
+  var glance=0; WIN.forEach(function(w,i){ if(i>0&&i<5&&t>=w[0]&&t<w[1]) glance=1; });
+  document.getElementById('eL').setAttribute('cy',14+0.5*glance); document.getElementById('eR').setAttribute('cy',15+0.5*glance);
+  document.getElementById('brand').style.opacity=ease((t-1.2)/0.6);
+  WIN.forEach(function(w,i){
+    var el=document.getElementById('t'+i), a=w[0], b=w[1];
+    var inA=ease((t-a)/0.4), outA=i===5?1:1-ease((t-(b-0.3))/0.3);
+    var o=Math.min(inA,outA); if(t<a||t>=b) o=0;
+    el.style.opacity=o; el.style.transform='translateY('+(24*(1-inA))+'px)';
+    var bub=el.querySelector('.bub'); if(bub){ var bs=(i===2?SUB[0]:i===3?SUB[1]:a+0.7)-0.15; var bi=ease((t-bs)/0.5); bub.style.opacity=bi; bub.style.transform='translateY('+(30*(1-bi))+'px)'; }
+    var card=el.querySelector('.card'); if(card){ var ci=ease((t-a-1.2)/0.7); card.style.opacity=ci; card.style.transform='translateY('+(30*(1-ci))+'px)'; }
+  });
+  // highlighter sweeps over the vague phrase, then the flag lands
+  document.getElementById('vg').style.backgroundSize=(100*ease((t-SUB[1]-0.4)/1.4))+'% 100%';
+  var fl=ease((t-SUB[2]+0.1)/0.45); var flag=document.getElementById('flag'); flag.style.opacity=fl;
+}
+window.seek=seek; window.TOTAL=TOTAL; seek(0);
+</script></body></html>
