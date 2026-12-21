@@ -1079,6 +1079,7 @@ function appendDownloadButton(){
   newBtn.textContent='Start a new review';
   newBtn.onclick=startNewResumeReview;
   msgEl.appendChild(newBtn);
+  mountDiscovery();
 
   scrollMain();
 }

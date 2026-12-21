@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { evidenceGuard, evidenceInstruction } from './_evidence.js';
 import { gradingInstruction, gradeFields, gradeRequirements, fitScore } from './_requirements.js';
 // Node runtime, not edge: this call reads a posting and makes model
@@ -114,12 +115,15 @@ async function getAuthedUser(token) {
   return data && data.id ? data : null;
 }
 
-async function restRows(token, path) {
+async function restRows(token, path, strict = false) {
   try {
     var res = await fetch(SUPABASE_URL + '/rest/v1/' + path, { headers: authHeaders(token) });
-    if (!res.ok) return [];
-    return await res.json();
+    if (!res.ok) throw Error('Could not read the career record');
+    const rows = await res.json();
+    if (!Array.isArray(rows)) throw Error('Invalid career record');
+    return rows;
   } catch (e) {
+    if (strict) throw e;
     return [];
   }
 }
@@ -204,10 +208,22 @@ export default async function handler(req, res) {
     var url = typeof body.url === 'string' ? body.url.trim().slice(0, 500) : '';
     if (!/^https?:\/\//i.test(url)) url = '';
 
+    let previous = null;
+    if (body.action === 'refresh') {
+      const id = body.opportunityId;
+      if (typeof id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))
+        return res.status(400).json({error:'Invalid opportunity'});
+      [previous] = await restRows(token,'career_opportunities?id=eq.'+id+'&user_id=eq.'+user.id+'&select=*',true);
+      if (!previous) return res.status(404).json({error:'Opportunity not found'});
+      if (!['considering','applied','screening','interviewing'].includes(previous.stage))
+        return res.status(200).json({opportunity:previous,unchanged:true});
+      jdText = previous.jd_text || '';
+    }
+
     // A role picked from "Roles for you": the posting is read from the
     // company's own job-board feed now, not from what the candidate pasted.
     var listing = null, listingKey = null;
-    if (typeof body.listingId === 'string' && /^[0-9a-f-]{16,}$/i.test(body.listingId)) {
+    if (!previous && typeof body.listingId === 'string' && /^[0-9a-f-]{16,}$/i.test(body.listingId)) {
       var ls = await restRows(token, 'job_listings?id=eq.' + body.listingId + '&select=id,company,title,location,url,ats,slug,external_id,comp_min,comp_max,comp_currency,comp_interval');
       listing = ls[0];
       if (!listing) return res.status(404).json({ error: 'listing_not_found' });
@@ -237,19 +253,20 @@ export default async function handler(req, res) {
     // A requirement list can only come from a real posting; a one-liner
     // would make the model invent requirements and then grade against them.
     var jdLines = jdText.split(/\n/).filter(function (l) { return l.trim(); }).length;
-    if (!jdText || (jdText.length < 400 && jdLines < 4)) {
+    if (!previous && (!jdText || (jdText.length < 400 && jdLines < 4))) {
       return res.status(400).json({ error: 'posting_too_short' });
     }
 
-    // 2 starts now so it runs while the posting is being read.
-    var evidenceP = Promise.all([
-      restRows(token, 'career_profile?user_id=eq.' + user.id + '&select=*'),
-      restRows(token, 'career_claims?user_id=eq.' + user.id + '&select=claim_type,label,status,detail,evidence&order=last_seen_at.desc&limit=40'),
-      restRows(token, 'conversations?user_id=eq.' + user.id + '&mode=eq.resume&resume_text=not.is.null&select=resume_text&order=created_at.desc&limit=1')
+    // Never treat an unavailable evidence source as a missing qualification.
+    const [evidence, posting] = await Promise.all([
+      Promise.all([
+        restRows(token, 'career_profile?user_id=eq.' + user.id + '&select=*', true),
+        restRows(token, 'career_claims?user_id=eq.' + user.id + '&select=claim_type,label,status,detail,evidence&order=last_seen_at.desc,id.asc&limit=120', true),
+        restRows(token, 'conversations?user_id=eq.' + user.id + '&mode=eq.resume&resume_text=not.is.null&select=resume_text&order=created_at.desc&limit=1', true)
+      ]),
+      previous ? {...previous.posting,role_title:previous.role_title} :
+        anthropicToolCall('claude-haiku-5-5', POSTING_SYSTEM, 'Job posting:\n\n' + jdText, POSTING_TOOL, 1500)
     ]);
-
-    // 1. What the posting states.
-    var posting = await anthropicToolCall('claude-haiku-5-5', POSTING_SYSTEM, 'Job posting:\n\n' + jdText, POSTING_TOOL, 1500);
     if (!posting || !posting.role_title) return res.status(502).json({ error: 'Could not read that posting', detail: anthropicToolCall.lastError || 'the posting read returned no title' });
     var requirements = Array.isArray(posting.requirements) ? posting.requirements.slice(0, 10) : [];
     var meta = {
@@ -267,14 +284,36 @@ export default async function handler(req, res) {
     }
 
     // 2. Everything Ezzy knows about the candidate.
-    var evidence = await evidenceP;
     var profile = evidence[0][0] || null;
-    var claims = evidence[1] || [];
     // The profile carries the latest resume from any entry point (onboarding
     // or a review); the review row is the fallback for accounts from before
     // the profile column existed.
     var resumeText = (profile && profile.resume_text) || (evidence[2][0] && evidence[2][0].resume_text) || '';
+    // Give confirmed additions a place even after another resume upload.
+    // Older extractions could verify a quote against the target posting.
+    // Recheck resume-sourced facts against the candidate's own document.
+    const normalize = value => String(value || '').toLowerCase().replace(/\s+/g,' ').trim();
+    const currentResume = normalize(resumeText);
+    var claims = evidence[1].filter(c=>{
+      const source = c.evidence?.[0];
+      if (c.status!=='fact' || source?.verified===false) return false;
+      return source?.source!=='resume' || (!!source.quote && currentResume.includes(normalize(source.quote)));
+    })
+      .sort((a,b)=>Number(b.evidence?.[0]?.source==='user')-Number(a.evidence?.[0]?.source==='user')).slice(0,40);
     var hasEvidence = !!(resumeText || claims.length);
+
+    if (previous && (!requirements.length || requirements.length !== posting.requirements.length))
+      return res.status(422).json({error:'No saved requirements to compare'});
+    // A content fingerprint avoids new model calls when opening the same role
+    // or re-saving identical evidence. No candidate passages in this field.
+    const version = createHash('sha256').update(JSON.stringify([
+      requirements.map(r=>[r.requirement,r.importance]), resumeText, profileToText(profile),
+      claims.map(c=>JSON.stringify([claimsToText([c]),c.evidence?.[0]?.source])).sort()
+    ])).digest('hex');
+    if (previous && posting.fit_version === version)
+      return res.status(200).json({opportunity:previous,unchanged:true});
+    meta.fit_version = version;
+    meta.fit_checked_at = new Date().toISOString();
 
     // 3. Grade each requirement, then score here.
     var gaps = [];
@@ -324,6 +363,18 @@ export default async function handler(req, res) {
       if (unverified) console.log('[opp-guard] unverified notes', unverified);
     }
     var score = hasEvidence ? fitScore(requirements, gaps) : null;
+
+    if (previous) {
+      const update = await fetch(SUPABASE_URL+'/rest/v1/rpc/refresh_opportunity_fit',{
+        method:'POST',headers:{...authHeaders(token),'Content-Type':'application/json'},
+        body:JSON.stringify({p_id:previous.id,p_expected:posting.fit_version ?? null,
+          p_version:version,p_requirements:requirements,p_score:score,p_gaps:gaps})
+      });
+      if (!update.ok) return res.status(502).json({error:'Could not save updated fit'});
+      const [savedRow] = await update.json();
+      if (!savedRow) return res.status(409).json({error:'Opportunity changed during assessment'});
+      return res.status(200).json({opportunity:savedRow,refreshed:true});
+    }
 
     // 4. Save.
     var row = {

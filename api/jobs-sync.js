@@ -42,10 +42,19 @@ async function syncSource(src) {
         active: true, last_seen_at: started
       }, withPay ? payColumns(j.pay) : {});
     });
+    if (withPay) rows.forEach((row,i)=>{ row.skill_signals = listings[i].skill_signals; });
     for (var i = 0; i < rows.length; i += 500) {
-      await rest('job_listings?on_conflict=ats,slug,external_id', {
-        method: 'POST', headers: svc({ Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(rows.slice(i, i + 500))
+      const batch = rows.slice(i, i + 500);
+      const save = () => rest('job_listings?on_conflict=ats,slug,external_id', {
+        method: 'POST', headers: svc({ Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(batch)
       });
+      try { await save(); }
+      catch (e) {
+        if (!/skill_signals/.test(e.message)) throw e;
+        // Keep the feed running during a rolling schema upgrade.
+        batch.forEach(row=>delete row.skill_signals);
+        await save();
+      }
     }
     // Anything this feed no longer lists is closed.
     await rest('job_listings?ats=eq.' + encodeURIComponent(src.ats) + '&slug=eq.' + encodeURIComponent(src.slug) + '&active=eq.true&last_seen_at=lt.' + encodeURIComponent(started), {

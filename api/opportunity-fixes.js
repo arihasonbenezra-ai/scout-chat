@@ -294,7 +294,8 @@ export default async function handler(req, res) {
 
     var saved = { items: fixes, resume_date: resume.when, generated_at: new Date().toISOString() };
     try {
-      await fetch(SUPABASE_URL + '/rest/v1/career_opportunities?id=eq.' + oppId + '&user_id=eq.' + user.id, {
+      await fetch(SUPABASE_URL + '/rest/v1/career_opportunities?id=eq.' + oppId + '&user_id=eq.' + user.id
+        + '&posting->>fit_version=' + (opp.posting?.fit_version ? 'eq.'+encodeURIComponent(opp.posting.fit_version) : 'is.null'), {
         method: 'PATCH',
         headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders(token)),
         body: JSON.stringify({ posting: Object.assign({}, opp.posting || {}, { fixes: saved }) })

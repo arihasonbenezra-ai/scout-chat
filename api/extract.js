@@ -1,3 +1,4 @@
+import { discover } from './_discovery.js';
 import { handleDirections } from './_directions.js';
 
 // Public anon key — same one already embedded in index.html. Not a secret.
@@ -6,7 +7,7 @@ const SUPABASE_ANON_KEY = 'sb_publishable_rVG6LNvp6Uzs7F6CxSgJlA_zVobq1hy';
 const ALLOWED_ORIGINS = ['https://app.meetezzy.com', 'https://meetezzy.com', 'https://scout-chat.vercel.app'];
 
 const EXTRACT_SYSTEM = [
-  'You are a structured-data extractor for a career-coaching product. You are not talking to the candidate - you are reading their resume (and optionally a target job description) and pulling out factual claims about their career.',
+  'You are a structured-data extractor for a career-coaching product. You are not talking to the candidate - you are reading their resume and pulling out factual claims about their career.',
   '',
   'Extract only what is directly supported by the text. Do not invent experience, metrics, or skills.',
   '',
@@ -138,6 +139,12 @@ export default async function handler(req, res) {
     var jdText = typeof body.jdText === 'string' ? body.jdText.slice(0, 20000) : '';
     if (!resumeText) return res.status(400).json({ error: 'resumeText required' });
 
+    if (body.action === 'discover') {
+      if (!hasActiveAccess(sub) || sub.plan !== 'career') return res.status(403).json({error:'upgrade_required'});
+      const result = await discover(body, resumeText, jdText);
+      return res.status(result.status || 200).json(result);
+    }
+
     // Keep the resume itself on the profile before anything else can fail:
     // the opportunity verdict, the written fixes and the review shortcut all
     // read it from here, whichever door it came in through (onboarding or a
@@ -156,7 +163,8 @@ export default async function handler(req, res) {
       }).catch(function (e) { console.error('[extract] resume_text write failed', e && e.message); });
     }
 
-    var userMsg = 'Resume:\n\n' + resumeText + (jdText ? '\n\n---\n\nTarget job description:\n\n' + jdText : '');
+    // Job requirements describe the employer, never the candidate.
+    var userMsg = 'Resume:\n\n' + resumeText;
 
     const claudeRes = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -191,7 +199,7 @@ export default async function handler(req, res) {
     var normalize = function (t) {
       return String(t || '').toLowerCase().replace(/[\u2018\u2019\u201c\u201d]/g, "'").replace(/[^a-z0-9$%+.\-]+/g, ' ').trim();
     };
-    var resumeNorm = normalize(resumeText + '\n' + jdText);
+    var resumeNorm = normalize(resumeText);
     var quoteInSource = function (q) {
       var n = normalize(q);
       return n.length >= 8 && resumeNorm.indexOf(n) !== -1;

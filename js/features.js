@@ -260,6 +260,16 @@ function dashShowHelp(){
 }
 var DASH_ROLE = null;
 var DASH_PROFILE = null;
+var DASH_OWNER = null;
+function resetCareerView(uid){
+  if(DASH_OWNER === uid) return;
+  DASH_OWNER = uid;
+  DASH_PROFILE = BRAIN_PROFILE = DASH_ROLE = DASH_ROLES = ROLE_VIEW = OPP_CURRENT = OPP_RETURN = null;
+  DASH_CLAIMS = [];
+  ROLE_QUERY = '';
+  var body = document.getElementById('dashBody');
+  if(body) body.replaceChildren();
+}
 
 function showDashboard(skipLoad){
   var el = document.getElementById('dashboard');
@@ -412,6 +422,7 @@ async function dashRemoveClaim(id){
   if(chip) chip.style.opacity = '0.4';
   var r = await window.supabaseClient.from('career_claims').delete().eq('id', id);
   if(r.error){ if(chip) chip.style.opacity = '1'; console.error('remove claim', r.error); return; }
+  DASH_ROLES = null;
   DASH_CLAIMS = DASH_CLAIMS.filter(function(c){ return c.id !== id; });
   var el = document.getElementById('dashClaims');
   if(el) el.innerHTML = dashClaimChips(DASH_CLAIMS_OPEN);
@@ -427,11 +438,12 @@ async function dashAddSkill(){
   input.disabled = true;
   var r = await window.supabaseClient.from('career_claims').upsert({
     user_id: session.user.id, claim_type:'skill', label: label, status:'fact', detail:{},
-    evidence:[{source:'user', quote:'Added by you', date:new Date().toISOString().slice(0,10)}],
+    evidence:[{source:'user', quote:label, date:new Date().toISOString().slice(0,10)}],
     last_seen_at: new Date().toISOString()
   }, {onConflict:'user_id,claim_type,label'}).select('id,claim_type,label,status,detail,evidence').single();
   input.disabled = false;
   if(r.error){ console.error('add skill', r.error); return; }
+  DASH_ROLES = null;
   DASH_CLAIMS = DASH_CLAIMS.filter(function(c){ return c.id !== r.data.id; });
   DASH_CLAIMS.unshift(r.data);
   var el = document.getElementById('dashClaims');
@@ -488,6 +500,7 @@ async function loadDashboard(){
   var session = sessionRes.data && sessionRes.data.session;
   if(!session){ body.innerHTML = '<div class="dash-loading">Sign in to see your career.</div>'; return; }
   var uid = session.user.id;
+  resetCareerView(uid);
   var sb = window.supabaseClient;
   var q = await Promise.all([
     sb.from('career_profile').select('*').eq('user_id', uid).maybeSingle(),
@@ -497,8 +510,10 @@ async function loadDashboard(){
     sb.from('career_stories').select('id,title,competencies,status,result').eq('user_id', uid).order('updated_at',{ascending:false}).limit(3),
     sb.from('career_opportunities').select('id,company,role_title,stage,fit_score,fit_reasons,updated_at,posting,url').eq('user_id', uid).order('updated_at',{ascending:false}).limit(25),
     sb.from('resume_scores').select('id,conversation_id,overall,dimensions,scored_dims,total_dims,created_at,has_posting').eq('user_id', uid).order('created_at',{ascending:false}).limit(1),
-    import('./prep-trends.js?v=6997794b')
+    import('./prep-trends.js?v=6997794b'),
+    import('./role-match.js?v=dfd6b7fd')
   ].map(function(pr){ return pr.then(function(r){ return r; }, function(e){ return {error:e}; }); }));
+  if(uid !== DASH_OWNER) return;
   var profile = (q[0] && q[0].data) || {};
   var claims = (q[1] && q[1].data) || [];
   var scores = (q[2] && q[2].data) || [];
@@ -512,6 +527,10 @@ async function loadDashboard(){
   var lastRole = latest && latest.role ? latest.role : (past[0] && past[0].role) || null;
   DASH_ROLE = profile.target_role_title || lastRole || null;
   DASH_PROFILE = profile; BRAIN_PROFILE = profile;
+  DASH_CLAIMS = claims;
+  ROLE_MATCHER = q[8]?.candidateSkills ? q[8] : null;
+  DASH_ROLES = null;
+  ROLE_VIEW = null;
   var trends = q[7]?.prepTrends?.(scores, latest) || [];
   var d = { trends:trends, name:name, profile:profile, claims:claims, scores:q[7]?.comparableSets?.(scores, latest) || [], past:past, stories:stories, opps:opps, latest:latest, resumeScore:resumeScore };
   if(dashNeedsOnboarding(d)){ setDashHash(''); renderOnboarding(body, d); return; }
@@ -891,6 +910,7 @@ function dashEditTarget(){
 // level, work type, and location from the saved target. No fit number is
 // shown at this stage. "Check my fit" reads the full posting and runs the
 // real match, which lands as an Opportunity with a verdict.
+var ROLE_MATCHER = null;
 var ROLE_SKIP = /^(senior|sr|staff|principal|lead|junior|jr|associate|intern|head|director|vp|chief|manager of|ii|iii|iv|of|and|the|for|to|in|at|a|an)$/;
 var DASH_ROLES = null; // { key, summary, rows: { '<loc>|<level>': ranked } }
 // Seeing the roles is free for every signed-in user; they are the
@@ -924,7 +944,7 @@ function roleTokens(title){
 }
 // Score one listing against the target. Returns null when the core of the
 // title (its last word: recruiter, engineer, designer...) is not there.
-function rankRole(l, p, toks){
+function rankRole(l, p, toks, skills){
   // The target has to appear as a phrase, word for word: "Product Manager"
   // matches "Senior Product Manager, Payments" but not "Product Marketing
   // Manager" or "Production Manager" (Ari, 2026-12-20: loose matches hurt trust).
@@ -943,7 +963,8 @@ function rankRole(l, p, toks){
   // sit above a week-old near miss (Ari, 2026-10-17: "offputting").
   var age = roleAgeDays(l);
   if(age !== null){ if(age < 7) score += 3; else if(age < 21) score += 2; else if(age < ROLE_RECENT_DAYS) score += 1; else if(age > 90) score -= 3; }
-  return { l: l, score: score, why: why, here: !!here, recent: age === null || age <= ROLE_RECENT_DAYS };
+  var overlap = skills ? ROLE_MATCHER.roleOverlap(l, skills) : {bonus:0,matches:[]};
+  return { l: l, score: score + overlap.bonus, matches: overlap.matches, why: why, here: !!here, recent: age === null || age <= ROLE_RECENT_DAYS };
 }
 // Days since the posting went up; feeds without a post date (Rippling) count
 // from when Ezzy first saw it. null when neither is known.
@@ -1026,9 +1047,12 @@ async function dashFetchRoles(p, oppUrls){
   var fkey = loc + '|' + lvl + (ROLE_FILTER.pay ? '|pay' : '');
   if(DASH_ROLES.rows[fkey]) return DASH_ROLES.rows[fkey];
   var clean = function(s){ return String(s).replace(/[,()"\\*%]/g, ' ').replace(/\s+/g, ' ').trim(); };
+  var cache = DASH_ROLES;
+  var skills = isCareerPlan() && ROLE_MATCHER ? ROLE_MATCHER.candidateSkills(p,DASH_CLAIMS) : null;
+  var includeSkills = !!skills?.size;
   var build = function(orderCol){
     var q = window.supabaseClient.from('job_listings')
-      .select('id,company,title,location,remote,url,posted_at,first_seen_at,level,family,comp_min,comp_max,comp_currency,comp_interval')
+      .select('id,company,title,location,remote,url,posted_at,first_seen_at,level,family,comp_min,comp_max,comp_currency,comp_interval,department' + (includeSkills ? ',skill_signals' : ''))
       .eq('active', true).textSearch('title_tsv', roleSearch(p), { type: 'websearch' });
     if(ROLE_FILTER.pay) q = q.not('comp_min', 'is', null);
     if(loc === 'remote') q = q.eq('remote', true);
@@ -1040,17 +1064,23 @@ async function dashFetchRoles(p, oppUrls){
     if(lvl) q = q.eq('level', lvl);
     return q.order(orderCol, { ascending: false, nullsFirst: false }).limit(400);
   };
-  var r = await build('shown_at');
-  if(r.error && /shown_at/.test(r.error.message || '')) r = await build('posted_at'); // migration 0030 not applied yet
+  var order = 'shown_at', r = await build(order);
+  for(var attempt=0; r.error && attempt<2; attempt++){
+    if(includeSkills && /skill_signals/.test(r.error.message)) includeSkills = false;
+    else if(order === 'shown_at' && /shown_at/.test(r.error.message)) order = 'posted_at';
+    else break;
+    r = await build(order);
+  }
+  if(cache !== DASH_ROLES) return [];
   if(r.error){ console.error('roles', r.error); return []; }
   var have = {}; (oppUrls || []).forEach(function(u){ if(u) have[u] = true; });
   var ranked = (r.data || []).filter(function(l){ return !have[l.url]; })
-    .map(function(l){ return rankRole(l, p, toks); }).filter(Boolean)
+    .map(function(l){ return rankRole(l, p, toks, skills); }).filter(Boolean)
     // Newest week first, then fit, then the exact date. A better-matching
     // role posted a month ago does not sit above one posted today; within
     // the same week the better match wins.
     .sort(function(a, b){ return roleWeek(a.l) - roleWeek(b.l) || b.score - a.score || (new Date(b.l.posted_at || b.l.first_seen_at || 0) - new Date(a.l.posted_at || a.l.first_seen_at || 0)); });
-  DASH_ROLES.rows[fkey] = ranked;
+  cache.rows[fkey] = ranked;
   return ranked;
 }
 // How long the role has been open. Feeds without a post date (Rippling)
@@ -1100,12 +1130,24 @@ function rolePayChip(l){
   var r = rolePay(l);
   return r ? '<span class="dash-chip" style="background:#E6F4EA;color:#17602F" title="Pay range printed in the posting">' + escapeHtml(r) + ' posted</span>' : '';
 }
+function roleExperience(matches){
+  if(!matches?.length || !isCareerPlan()) return '';
+  var first = matches[0];
+  return '<details class="role-match"><summary>' + (first.reason ? 'Transferable skill' : 'Experience in common') + ' · '
+    + escapeHtml(first.name) + (matches.length>1 ? ' +'+(matches.length-1) : '') + '</summary>'
+    + matches.map(function(m){
+      var quote = m.quote;
+      return '<div><strong>' + escapeHtml(m.where + ' mentions ' + m.target) + '</strong>'
+        + (m.reason ? '<br>Transferable · ' + escapeHtml(m.reason) : '')
+        + '<br>' + escapeHtml(m.source) + ' · “' + escapeHtml(quote) + '”</div>';
+    }).join('') + '</details>';
+}
 function dashRoleRow(x){
   var l = x.l;
   var sub = [l.location, roleAge(l)].filter(Boolean).map(escapeHtml).join(' · ');
   return '<div class="role-row"><div class="role-main"><div class="dash-row-t">' + escapeHtml(l.title) + ' <span class="role-co">· ' + escapeHtml(l.company) + '</span></div>'
     + (sub ? '<div class="dash-row-s">' + sub + '</div>' : '')
-    + '<div class="dash-chips" style="margin-top:6px">' + rolePayChip(l) + roleWantChips(l) + x.why.map(function(w){ return '<span class="dash-chip">' + escapeHtml(w) + '</span>'; }).join('') + '</div></div>'
+    + '<div class="dash-chips" style="margin-top:6px">' + rolePayChip(l) + roleWantChips(l) + x.why.map(function(w){ return '<span class="dash-chip">' + escapeHtml(w) + '</span>'; }).join('') + '</div>' + roleExperience(x.matches) + '</div>'
     + '<div class="role-actions">' + (isCareerPlan() ? '<button class="dash-btn" onclick="dashCheckFit(\'' + l.id + '\', this)">Check my fit</button>' : '')
     + '<a class="dash-link" href="' + escapeHtml(l.url) + '" target="_blank" rel="noopener">View posting ↗</a></div></div>';
 }
@@ -1222,7 +1264,7 @@ function renderRolesCard(){
   var ranked = ROLE_VIEW.ranked, p = ROLE_VIEW.p;
   var sp = roleSplit(ranked), shown = sp.shown, total = roleTotal();
   box.innerHTML = roleFilterBar(false) + roleRows(sp, 5) + roleOlderSection(sp)
-    + '<div class="dash-muted" style="margin-top:4px">' + shown.length + ' recent of ' + total + ' open roles matching “' + escapeHtml(p.target_role_title) + '”. Matched on the title and your target' + (isCareerPlan() ? '; Check my fit reads the full posting and gives a verdict' : '') + '.</div>'
+    + '<div class="dash-muted" style="margin-top:4px">' + shown.length + ' recent of ' + total + ' open roles matching “' + escapeHtml(p.target_role_title) + '”. Sorted by week and target fit' + (isCareerPlan() ? ', including relevant experience where available. Check my fit reviews the full posting' : '') + '.</div>'
     + ROLE_SOURCE_NOTE;
   var all = document.getElementById('dashRolesAll'); if(all) all.style.display = total > 5 ? '' : 'none';
 }
@@ -1243,8 +1285,7 @@ async function dashLoadRoles(d){
   var summary = null, ranked = [];
   try{ summary = await roleSummary(p); roleFilterDefault(summary, p); ranked = await dashFetchRoles(p, oppUrls); }
   catch(e){ console.error('roles', e); }
-  box = document.getElementById('dashRoles'); // the page may have re-rendered while we waited
-  if(!box) return;
+  if(!box.isConnected) return;
   if(!(summary ? summary.all : ranked.length)){
     box.innerHTML = '<div class="dash-empty"><div class="dash-empty-t">No open ' + escapeHtml(p.target_role_title) + ' roles right now</div><div class="dash-empty-s">Nothing with that title is open at the companies Ezzy follows today. The list refreshes every night; a broader title will also widen it.</div></div>'
       + (ROLE_QUERY ? roleAskTitle() : '');
@@ -1263,6 +1304,7 @@ async function dashShowRoles(){
   if(!p.target_role_title){ loadDashboard(); return; }
   var summary = null, ranked = [];
   try{ summary = await roleSummary(p); roleFilterDefault(summary, p); ranked = await dashFetchRoles(p, []); }catch(e){ console.error('roles', e); }
+  if(p.user_id && p.user_id !== DASH_OWNER) return;
   ROLE_VIEW = { ranked: ranked, summary: summary, p: p, oppUrls: [], where: 'list' };
   renderRolesList();
   body.parentNode.scrollTop = 0;
@@ -1290,7 +1332,7 @@ async function dashCheckFit(listingId, btn){
       console.error('check fit', data); fail('Try again', (data.error || 'Failed') + (data.detail ? ': ' + data.detail : '') + ' (' + res.status + ')'); return;
     }
     DASH_ROLES = null; // this role is an opportunity now
-    dashShowOpportunity(data.opportunity.id, data.opportunity);
+    dashShowOpportunity(data.opportunity.id, data.existing ? null : data.opportunity);
   }catch(e){ console.error('check fit', e); fail('Try again', String(e && e.message || e)); }
 }
 
@@ -1355,7 +1397,7 @@ function oppVerdict(o){
   var partials = gaps.filter(function(g){ return g.status === 'partial'; }).sort(function(a,b){ return (isReq(b)?1:0) - (isReq(a)?1:0); });
   var names = function(list){ return list.map(function(g){ return g.requirement; }).join('; '); };
   var unresolved = gaps.filter(function(g){
-    return isReq(g) && g.status !== 'matched' && (g.qualification === 'eligibility' || g.support === 'scope_gap' || g.unverified);
+    return isReq(g) && g.status !== 'matched' && (g.qualification === 'eligibility' || g.support === 'scope_gap' || g.support === 'transferable' || g.unverified);
   });
   var checks = Array.from(new Set(unresolved.concat(missingReq.filter(function(g){ return g.qualification !== 'trainable'; }))));
   if(checks.length){
@@ -1378,7 +1420,7 @@ function oppVerdict(o){
     out.key = 'apply'; out.label = 'Apply';
     // Partial matches at this fit are polish, not blockers.
     out.fixes = partials.slice(0, VERDICT.maxFixes).map(function(g){ return { requirement: g.requirement, note: g.note || '' }; });
-    out.why = 'Nothing required is missing, and most of what they ask for is on your resume as written.'
+    out.why = 'Your experience covers most of what the posting asks for.'
       + (out.fixes.length ? ' ' + (out.fixes.length === 1 ? 'One item' : out.fixes.length + ' items') + ' could read stronger, but should not hold you back.' : '');
     return out;
   }
@@ -1530,7 +1572,7 @@ async function dashSubmitOpportunity(){
       console.error('opportunity', data);
       return;
     }
-    dashShowOpportunity(data.opportunity.id, data.opportunity);
+    dashShowOpportunity(data.opportunity.id, data.existing ? null : data.opportunity);
   }catch(e){
     btn.disabled = false; ta.disabled = false;
     say('Could not reach Ezzy. Check your connection and try again.', true);
@@ -1575,11 +1617,26 @@ async function dashShowOpportunity(id, row){
   if(!DASH_ON) showDashboard(true);
   var body = document.getElementById('dashBody');
   if(!body || !window.supabaseClient) return;
+  body.innerHTML = '<div class="dash-loading" role="status">Loading...</div>';
+  var loading = body.firstElementChild, refreshFailed = false;
   if(!row){
-    body.innerHTML = '<div class="dash-loading">Loading...</div>';
     var r = await window.supabaseClient.from('career_opportunities').select('*').eq('id', id).maybeSingle();
+    if(!loading.isConnected) return;
     row = r.data;
     if(!row){ dashShowOpportunities(); return; }
+    if(isCareerPlan() && row.posting?.requirements?.length && ['considering','applied','screening','interviewing'].includes(row.stage)){
+      loading.textContent = 'Checking for new experience…';
+      try{
+        var token = await getAuthTokenIfSignedIn();
+        if(!token || !loading.isConnected) throw Error('Session changed');
+        var response = await fetch(OPP_URL,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+          body:JSON.stringify({action:'refresh',opportunityId:row.id})});
+        var updated = response.ok && (await response.json()).opportunity;
+        if(!updated || updated.id !== row.id) throw Error('Fit unavailable');
+        row = updated;
+      }catch(e){ refreshFailed = true; }
+      if(!loading.isConnected) return;
+    }
   }
   OPP_CURRENT = row;
   setDashHash('opp/' + row.id);
@@ -1612,6 +1669,10 @@ async function dashShowOpportunity(id, row){
   // taken the posting down. The opportunity itself stays; a closed posting
   // is not a rejection, so the stage is left to the person.
   var closed = await oppPostingClosed(row);
+  if(!loading.isConnected) return;
+  if(refreshFailed) html += '<div class="dash-warn">Couldn’t recheck your fit. Showing the saved assessment. <button class="dash-link" onclick="dashShowOpportunity(OPP_CURRENT.id)">Try again</button></div>';
+  else if(m.previous_fit != null && row.fit_score != null && Number(m.previous_fit)!==Number(row.fit_score))
+    html += '<div class="dash-muted">Last fit update · ' + Number(m.previous_fit) + '% → ' + Number(row.fit_score) + '% against the same requirements.</div>';
   if(closed) html += '<div class="dash-warn" style="margin:4px 0 10px">This posting came down on ' + escapeHtml(dashDate(closed)) + '. The company no longer lists it.</div>';
 
   // Verdict: apply, apply with these fixes, or skip. Computed from the
@@ -1637,7 +1698,7 @@ async function dashShowOpportunity(id, row){
     if(vs.length) html += '<div class="opp-vs"><span class="opp-sub">Against your target</span>' + vs.map(function(t){ return '<div>' + escapeHtml(t) + '</div>'; }).join('') + '</div>';
     html += '<div class="dash-muted">' + row.fit_score + '% fit: ' + matched + ' of ' + reqs.length + ' requirements matched outright' + (partial ? ', ' + partial + ' partial' : '') + '. Required items count double. The verdict is a rule applied to that match, not an opinion; every row below points at your resume or profile.</div>';
   } else {
-    html += '<div class="opp-verdict">No verdict yet</div><div class="dash-text">Ezzy has nothing on file to check this posting against. Do a Resume Review and it learns your skills and experience; then add the posting again.</div>';
+    html += '<div class="opp-verdict">No verdict yet</div><div class="dash-text">Save a resume or confirm an accomplishment, then reopen this role to check your fit.</div>';
   }
   html += '</div>';
 
@@ -1647,12 +1708,14 @@ async function dashShowOpportunity(id, row){
   // Requirements
   if(reqs.length){
     var icon = { matched:'✓', partial:'~', missing:'✕' };
-    html += '<div class="dash-label">How you match</div><div class="dash-gaps">' + reqs.map(function(rq){
-      var g = byReq[rq.requirement];
+    html += '<div class="dash-label">How you match</div><div class="dash-gaps">' + reqs.map(function(rq,index){
+      var g = gaps.find(function(item){ return item.requirement_id === index+1; }) || byReq[rq.requirement];
+      var origin = g?.evidence_source === 'confirmed' ? 'Confirmed by you' : g?.evidence_source === 'resume' ? 'From your resume' : 'Career profile';
       var stt = g ? g.status : 'unscored';
       return '<div class="gap-row gap-' + stt + '"><span class="gap-icon">' + (icon[stt] || '·') + '</span><div><div class="gap-req">' + escapeHtml(rq.requirement) + (rq.importance === 'required' ? ' <span class="dash-tag">Required</span>' : '') + '</div>'
+        + (g?.support === 'transferable' && !g.unverified ? '<div class="dash-tag">Transferable experience · partial match</div>' : '')
         + (g && g.note ? '<div class="gap-note">' + escapeHtml(g.note) + '</div>' : '')
-        + (g && g.evidence_quote ? '<div class="gap-ev">\u201c' + escapeHtml(g.evidence_quote) + '\u201d <span>from your resume</span></div>' : '') + '</div></div>';
+        + (g && g.evidence_quote ? '<div class="gap-ev">\u201c' + escapeHtml(g.evidence_quote) + '\u201d <span>' + origin + '</span></div>' : '') + '</div></div>';
     }).join('') + '</div>';
   }
 
@@ -2366,6 +2429,7 @@ async function defaultTargetFromRole(role){
 // as-is in the data (fact / inference / hypothesis); only the badge changes.
 function claimStatusLabel(c){
   var src = c.evidence && c.evidence[0] && c.evidence[0].source;
+  if(src === 'user' && c.detail?.origin === 'resume_discovery') return 'Confirmed by you';
   if(src === 'user') return 'Added by you';
   if(c.status === 'fact') return 'From your resume';
   if(c.status === 'inference') return 'Ezzy\u2019s read';

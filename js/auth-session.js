@@ -59,6 +59,7 @@
 })();
 
 async function updateAuthUI(user){
+  if(typeof resetCareerView === "function") resetCareerView(user?.id || null);
   var signInBtn = document.getElementById('authSignInBtn');
   var userMenu = document.getElementById('authUserMenu');
   if(!signInBtn || !userMenu) return;

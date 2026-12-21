@@ -149,7 +149,8 @@ export async function handleWants(req, res, user, token, restRows, authHeaders) 
     var result = { stance: stanceFor(v.items), items: v.items, dropped: v.dropped, used_brief: !!brief, checked_at: new Date().toISOString() };
 
     var posting = Object.assign({}, opp.posting || {}, { wants: result });
-    await fetch(SUPABASE_URL + '/rest/v1/career_opportunities?id=eq.' + oppId + '&user_id=eq.' + user.id, {
+    await fetch(SUPABASE_URL + '/rest/v1/career_opportunities?id=eq.' + oppId + '&user_id=eq.' + user.id
+        + '&posting->>fit_version=' + (opp.posting?.fit_version ? 'eq.'+encodeURIComponent(opp.posting.fit_version) : 'is.null'), {
       method: 'PATCH', headers: Object.assign({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }, authHeaders(token)), body: JSON.stringify({ posting: posting })
     });
     return res.status(200).json({ wants: result });

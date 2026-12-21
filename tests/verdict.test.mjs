@@ -14,3 +14,4 @@ for (const [label, grade, expected] of [
   const requirement = 'Example';
   assert.equal(verdict({fit_score:85,posting:{requirements:[{requirement,importance:'required'}]},fit_reasons:[{requirement,...grade}]}).key,expected);
 });
+test('required transferable experience needs review',()=>assert.equal(verdict({fit_score:90,posting:{requirements:[{requirement:'Onboarding',importance:'required'}]},fit_reasons:[{requirement:'Onboarding',support:'transferable',status:'partial'}]}).key,'review'));

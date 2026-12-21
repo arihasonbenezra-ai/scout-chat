@@ -162,6 +162,16 @@ button,input,textarea{font-family:inherit}
 .modal-btn-confirm:hover{background:#222}
 
 /* Resume PDF download button */
+.discovery{display:flex;flex-wrap:wrap;align-items:center;gap:10px;max-width:580px;margin:16px 0 12px 38px;border:1px solid #dedbd4;border-radius:16px;background:#faf9f6;padding:18px;color:#222;font-size:15px;line-height:1.45;overflow-wrap:anywhere}
+.discovery strong,.discovery p,.discovery small,.discovery blockquote{width:100%;margin:0}
+.discovery strong{font-size:17px}
+.discovery small{color:#5a5854;font-size:13px}
+.discovery p:empty{display:none}
+.discovery blockquote{border-left:3px solid #f26b5e;padding-left:12px;color:#56524e}
+.discovery textarea{box-sizing:border-box;width:100%;font:inherit;font-size:16px;background:white;color:#161616;padding:12px;border:1px solid #c9c6c0;border-radius:10px;resize:vertical}
+.discovery .dash-btn{padding:8px 13px;font-size:14px}
+.discovery button:disabled{opacity:.45;cursor:default}
+@media(max-width:600px){.discovery{margin-left:0;padding:14px}}
 .download-btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;background:var(--black);color:var(--white);border:none;border-radius:999px;font-size:13px;font-weight:500;cursor:pointer;margin:8px 0 0 32px}
 .new-review-btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;background:none;color:var(--black);border:0.5px solid var(--border-strong);border-radius:999px;font-size:13px;font-weight:500;cursor:pointer;margin:8px 0 0 10px;align-self:flex-start;width:auto}
 .new-review-btn:hover{background:#FAFAFA}
@@ -373,6 +383,9 @@ button,input,textarea{font-family:inherit}
 .role-row{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:14px 16px;border:1px solid #ECEAE5;border-radius:12px;margin-bottom:10px;background:#fff}
 .role-row:last-of-type{margin-bottom:0}
 .role-main{min-width:0;flex:1}
+.role-match{font-size:13px;line-height:1.5;overflow-wrap:anywhere;margin-top:8px}
+.role-match summary{cursor:pointer;font-weight:600;color:#265c50}
+.role-match div{margin-top:8px;padding-left:10px;border-left:2px solid #b5d5c9;max-height:12em;overflow:auto}
 .role-err{font-size:12.5px;color:#8F3229;line-height:1.4;max-width:260px;text-align:right;margin-top:6px}
 .learn-card{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 12px 38px;padding:10px 14px;border:1px dashed #D5D2CB;border-radius:12px;font-size:14.5px;color:#333;background:#FAF9F6;max-width:560px}
 .learn-card .dash-btn{padding:7px 14px;font-size:14px}
@@ -777,10 +790,10 @@ a.dash-chip{text-decoration:none;color:#C2493C}
 
 
 <script src="/js/face.js?v=e21c2516"></script>
-<script src="/js/app-core.js?v=968de9d8"></script>
+<script src="/js/app-core.js?v=1c01cdb6"></script>
 <div id="authModal" class="auth-modal" onclick="if(event.target===this) hideAuthModal();"><div class="auth-modal-card"><button class="auth-modal-close" onclick="hideAuthModal();">×</button><div class="auth-face"><svg viewBox="0 0 32 32" width="56" height="56" xmlns="http://www.w3.org/2000/svg"><circle cx="16" cy="16" r="14" fill="#F26B5E"/><circle cx="11" cy="14" r="1.8" fill="#000"/><circle cx="21" cy="15" r="1.8" fill="#000"/><path d="M 12.5 21 Q 16 23.8 19.5 21" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round"/></svg></div><h3 id="authModalTitle">Welcome to Ezzy</h3><p id="authModalSub">Sign up to save your progress</p><button class="auth-google-btn" onclick="signInWithGoogle();"><svg width="18" height="18" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg"><path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"/></svg><span>Continue with Google</span></button><div class="auth-divider"><span>or</span></div><form id="authForm" class="auth-form" onsubmit="handleAuthSubmit(event)"><input type="text" id="authName" class="auth-input" placeholder="Your name" autocomplete="name"><input type="email" id="authEmail" class="auth-input" placeholder="Email" autocomplete="email" required><input type="password" id="authPassword" class="auth-input" placeholder="Password" autocomplete="current-password" required><p class="auth-forgot"><a onclick="showForgotPassword();">Forgot password?</a></p><button type="submit" class="auth-submit-btn" id="authSubmitBtn">Sign Up</button></form><div class="auth-forgot-view" id="authForgotView"><input type="email" id="forgotEmail" class="auth-input" placeholder="Email" autocomplete="email" onkeydown="if(event.key==='Enter'){event.preventDefault();sendPasswordReset();}"><button type="button" class="auth-submit-btn" id="forgotSubmitBtn" onclick="sendPasswordReset();">Send reset link</button><p class="auth-forgot-back"><a onclick="showAuthModal('signin');">Back to sign in</a></p></div><p class="auth-error" id="authError"></p><p class="auth-note" id="authNote"></p><p class="auth-toggle">Already have an account? <a id="authToggleLink" onclick="toggleAuthMode();">Sign in</a></p></div></div>
 <script src="/js/auth.js?v=d26e7db0"></script>
-<script src="/js/auth-session.js?v=d4c4ed19"></script>
+<script src="/js/auth-session.js?v=3ca07ef6"></script>
 <div id="onboardingOverlay" class="onboarding-overlay"><div class="onboarding-card"><div class="onboarding-face"><svg viewBox="0 0 32 32" width="80" height="80" xmlns="http://www.w3.org/2000/svg"><circle cx="16" cy="16" r="14" fill="#F26B5E"/><circle cx="11" cy="14" r="1.8" fill="#000"/><circle cx="21" cy="15" r="1.8" fill="#000"/><path d="M 12.5 21 Q 16 23.8 19.5 21" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round"/></svg></div><h3>What should I call you?</h3><p>I want to make this feel personal.</p><form class="onboarding-form" onsubmit="handleOnboardingSubmit(event)"><input type="text" id="onboardingName" class="onboarding-input" placeholder="Your name" autocomplete="given-name" autofocus required maxlength="40"><button type="submit" class="onboarding-submit-btn" id="onboardingSubmitBtn">Continue</button></form><p class="onboarding-error" id="onboardingError"></p></div></div>
 <div id="goodbyeOverlay" class="onboarding-overlay"><div class="onboarding-card"><div class="onboarding-face"><svg viewBox="0 0 32 32" width="120" height="120" xmlns="http://www.w3.org/2000/svg"><circle cx="16" cy="16" r="14" fill="#F26B5E"/><circle cx="11" cy="14" r="1.8" fill="#000"/><circle cx="21" cy="15" r="1.8" fill="#000"/><path d="M 10.5 19.5 Q 16 25 21.5 19.5" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div><h3>See you soon<span id="goodbyeName"></span>.</h3><p>Sign in to pick up where you left off.</p><button class="onboarding-submit-btn" onclick="signInFromGoodbye()">Sign in</button><button class="goodbye-secondary-btn" onclick="startFreshFromGoodbye()">Start fresh</button></div></div>
 
@@ -842,6 +855,7 @@ a.dash-chip{text-decoration:none;color:#C2493C}
 <script src="/js/conversations.js?v=baf228bd"></script>
 <script src="/js/conversation-load.js?v=033193aa"></script>
 <script src="/js/signup-bridge.js?v=9660d129"></script>
-<script src="/js/features.js?v=47d9c599"></script>
+<script src="/js/discovery.js?v=aead66d9"></script>
+<script src="/js/features.js?v=84f58a97"></script>
 </body>
 </html>

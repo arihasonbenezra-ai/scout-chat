@@ -1,3 +1,4 @@
+import { skillSignals } from '../js/role-match.js';
 // Shared job-feed code for Active search. Not an endpoint (the leading
 // underscore keeps Vercel from routing it); imported by jobs-sync.js and
 // opportunity.js.
@@ -158,20 +159,22 @@ export async function fetchListings(ats, slug) {
     var g = await getJson('https://boards-api.greenhouse.io/v1/boards/' + encodeURIComponent(slug) + '/jobs?content=true', 25000);
     (g.jobs || []).forEach(function (j) {
       var loc = j.location && j.location.name;
-      out.push({ external_id: String(j.id), title: j.title, location: loc, remote: isRemote(loc), department: null, url: j.absolute_url, posted_at: iso(j.first_published || j.updated_at), pay: payFromText(htmlToText(j.content)) });
+      const text = htmlToText(j.content);
+      out.push({ external_id: String(j.id), title: j.title, location: loc, remote: isRemote(loc), department: null, url: j.absolute_url, posted_at: iso(j.first_published || j.updated_at), postingText: text, pay: payFromText(text) });
     });
   } else if (ats === 'lever') {
     var l = await getJson('https://api.lever.co/v0/postings/' + encodeURIComponent(slug) + '?mode=json', 25000);
     (Array.isArray(l) ? l : []).forEach(function (j) {
       var c = j.categories || {};
       var text = [j.descriptionPlain || htmlToText(j.description)].concat((j.lists || []).map(function (x) { return (x.text || '') + '\n' + htmlToText(x.content); }), [j.additionalPlain || htmlToText(j.additional)]).join('\n');
-      out.push({ external_id: String(j.id), title: j.text, location: c.location, remote: isRemote(c.location, j.workplaceType === 'remote'), department: c.department || c.team || null, url: j.hostedUrl, posted_at: iso(j.createdAt), pay: payFromText(text) });
+      out.push({ external_id: String(j.id), title: j.text, location: c.location, remote: isRemote(c.location, j.workplaceType === 'remote'), department: c.department || c.team || null, url: j.hostedUrl, posted_at: iso(j.createdAt), postingText: text, pay: payFromText(text) });
     });
   } else if (ats === 'ashby') {
     var a = await getJson('https://api.ashbyhq.com/posting-api/job-board/' + encodeURIComponent(slug) + '?includeCompensation=true', 25000);
     (a.jobs || []).forEach(function (j) {
       if (j.isListed === false) return;
-      out.push({ external_id: String(j.id), title: j.title, location: j.location, remote: isRemote(j.location, j.isRemote), department: j.department || j.team || null, url: j.jobUrl || j.applyUrl, posted_at: iso(j.publishedAt), pay: payFromAshby(j.compensation) || payFromText(j.descriptionPlain || htmlToText(j.descriptionHtml)) });
+      const text = j.descriptionPlain || htmlToText(j.descriptionHtml);
+      out.push({ external_id: String(j.id), title: j.title, location: j.location, remote: isRemote(j.location, j.isRemote), department: j.department || j.team || null, url: j.jobUrl || j.applyUrl, posted_at: iso(j.publishedAt), postingText: text, pay: payFromAshby(j.compensation) || payFromText(text) });
     });
   } else if (ats === 'smartrecruiters') {
     for (var off = 0; off < 3000; off += 100) {
@@ -188,7 +191,8 @@ export async function fetchListings(ats, slug) {
     var w = await getJson('https://apply.workable.com/api/v1/widget/accounts/' + encodeURIComponent(slug) + '?details=true', 20000);
     (w.jobs || []).forEach(function (j) {
       var loc = [j.city, j.state, j.country].filter(Boolean).join(', ');
-      out.push({ external_id: String(j.shortcode), title: j.title, location: loc, remote: isRemote(loc, j.telecommuting), department: j.department || null, url: j.url || j.application_url, posted_at: iso(j.published_on || j.created_at), pay: payFromText(htmlToText(j.description)) });
+      const text = htmlToText(j.description);
+      out.push({ external_id: String(j.shortcode), title: j.title, location: loc, remote: isRemote(loc, j.telecommuting), department: j.department || null, url: j.url || j.application_url, posted_at: iso(j.published_on || j.created_at), postingText: text, pay: payFromText(text) });
     });
   } else if (ats === 'rippling') {
     var r = await getJson('https://api.rippling.com/platform/api/ats/v1/board/' + encodeURIComponent(slug) + '/jobs', 20000);
@@ -206,7 +210,7 @@ export async function fetchListings(ats, slug) {
     seen[j.external_id] = true;
     return true;
   }).map(function (j) {
-    return { external_id: clip(j.external_id, 120), title: clip(j.title, 240), location: j.location ? clip(j.location, 200) : null, remote: !!j.remote, department: j.department ? clip(j.department, 120) : null, url: clip(j.url, 600), posted_at: j.posted_at, pay: j.pay || null };
+    return { external_id: clip(j.external_id, 120), title: clip(j.title, 240), location: j.location ? clip(j.location, 200) : null, remote: !!j.remote, department: j.department ? clip(j.department, 120) : null, url: clip(j.url, 600), posted_at: j.posted_at, pay: j.pay || null, skill_signals: j.postingText ? skillSignals(j.postingText) : null };
   });
 }
 
