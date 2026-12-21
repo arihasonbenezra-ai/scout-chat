@@ -867,6 +867,9 @@ function syncSpeakBtn(){
 }
 function speakToggle(){ SPEAK.on = !SPEAK.on; try{ localStorage.setItem('ezzyMockVoice', SPEAK.on ? '1' : '0'); }catch(e){} if(!SPEAK.on) speakStop(); syncSpeakBtn(); }
 function speakStop(){ SPEAK.gen++; SPEAK.queue = []; SPEAK.playing = false; if(SPEAK.audio){ try{ SPEAK.audio.pause(); }catch(e){} SPEAK.audio = null; } }
+function spokenInterview(full){
+  return full.split(/\n---\s*\n\*\*Scorecard\*\*|\*\*Scorecard\*\*/)[0].trimEnd();
+}
 function speakFeed(full){
   if(!speakEnabled()) return;
   for(;;){
@@ -910,7 +913,7 @@ function streamBotReply(messages,afterDone){
     if(!bubbleNode){hideTyping();bubbleNode=addMsg('bot','');}
     fullText=fullSoFar;
     setBubbleText(bubbleNode,fullSoFar);
-    speakFeed(fullSoFar);
+    speakFeed(spokenInterview(fullSoFar));
   },function(gatedBySignup){
     isSending=false;updateSendBtnState();
     hideTyping();
@@ -925,7 +928,7 @@ function streamBotReply(messages,afterDone){
     // an empty reply to afterDone - callers push it into convoHistory, and
     // an empty assistant turn makes every later send fail too.
     if(!fullText) return;
-    speakFlush(fullText);
+    speakFlush(spokenInterview(fullText));
     if(afterDone)afterDone(fullText);
     maybeOfferLearned();
   });

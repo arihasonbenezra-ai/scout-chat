@@ -1,3 +1,5 @@
+import { evidenceGuard, evidenceInstruction } from './_evidence.js';
+import { gradingInstruction, gradeFields, gradeRequirements, fitScore } from './_requirements.js';
 // Node runtime, not edge: this call reads a posting and makes model
 // calls before it can answer, and an edge function that has not started
 // its response within 25 seconds is cut off with no body. Node gets a
@@ -58,7 +60,9 @@ const POSTING_TOOL = {
 };
 
 const GAP_SYSTEM = [
+  gradingInstruction, evidenceInstruction,
   "You are Ezzy, assessing how well a candidate matches a job's requirements.",
+  "Use only resume passages and verbatim quotes from fact claims as evidence. Profile labels and inferences are context only.",
   "You are given the requirements and everything Ezzy knows about the candidate: their most recent resume (may be absent), profile facts, and career claims each backed by a quote.",
   '',
   'For every requirement, decide:',
@@ -82,12 +86,10 @@ const GAP_TOOL = {
         items: {
           type: 'object',
           properties: {
-            requirement: { type: 'string' },
-            status: { type: 'string', enum: ['matched', 'partial', 'missing'] },
-            note: { type: 'string' },
+            ...gradeFields,
             evidence_quote: { type: 'string', description: 'Verbatim passage from the resume or a claim that supports a matched or partial. Empty for missing.' }
           },
-          required: ['requirement', 'status', 'note']
+          required: [...Object.keys(gradeFields), 'evidence_quote']
         }
       }
     },
@@ -176,22 +178,6 @@ async function anthropicToolCall(model, system, userContent, tool, maxTokens) {
   }
   anthropicToolCall.lastError = null;
   return toolUse.input;
-}
-
-// Weighted by what the posting says matters. Required counts double.
-function fitScore(requirements, gaps) {
-  var byReq = {};
-  gaps.forEach(function (g) { if (g && g.requirement) byReq[g.requirement] = g.status; });
-  var got = 0, max = 0;
-  requirements.forEach(function (r) {
-    var w = r.importance === 'required' ? 2 : 1;
-    max += w;
-    var st = byReq[r.requirement];
-    if (st === 'matched') got += w;
-    else if (st === 'partial') got += w / 2;
-  });
-  if (!max) return null;
-  return Math.round((got / max) * 100);
 }
 
 export default async function handler(req, res) {
@@ -309,31 +295,27 @@ export default async function handler(req, res) {
         'Most recent resume:',
         resumeText || '(none on file)'
       ].join('\n');
-      var gapOutput = await anthropicToolCall('claude-haiku-5-5', GAP_SYSTEM, userContent, GAP_TOOL, 1500);
-      gaps = (gapOutput && Array.isArray(gapOutput.gaps)) ? gapOutput.gaps : [];
+      gaps = await gradeRequirements(requirements, correction =>
+        anthropicToolCall('claude-haiku-5-5', GAP_SYSTEM + correction, userContent, GAP_TOOL, 2400));
+      if (!gaps) return res.status(502).json({ error: 'Ezzy could not assess every requirement. Please try again.' });
 
       var normT = function (t) { return String(t || '').toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9$%'+.\-]+/g, ' ').trim(); };
       var srcText = resumeText + '\n' + profileToText(profile) + '\n' + claimsToText(claims);
       var srcTokens = normT(srcText).split(' ');
       var cores = {};
       srcTokens.forEach(function (t) { var c = t.replace(/[^0-9.]/g, '').replace(/\.$/, ''); if (c) cores[c] = true; });
-      var srcNorm = normT(srcText);
-      gaps = gaps.filter(function (g) { return g && g.requirement && g.status; }).map(function (g) {
-        // The line that earned it, kept only when it is really there.
-        var quote = String(g.evidence_quote || '').trim();
-        var qn = normT(quote);
-        var evOk = g.status !== 'missing' && qn.length >= 8 && srcNorm.indexOf(qn) !== -1;
-        if (!evOk) quote = '';
-        if (g.status === 'matched' && !evOk) { g.status = 'partial'; g.note = String(g.note || '').slice(0, 200) + ' No resume line to point to for this.'; }
+      gaps = gaps.map(evidenceGuard(resumeText, claims)).map(function (g) {
+        if (g.unverified) { unverified++; return g; }
+        var quote = g.evidence_quote;
         var bad = normT(g.note).split(' ').filter(function (t) {
           if (!/\d/.test(t) || srcTokens.indexOf(t) !== -1) return false;
           var c = t.replace(/[^0-9.]/g, '').replace(/\.$/, '');
           return c && !cores[c];
         });
-        if (!bad.length) return { requirement: g.requirement, status: g.status, note: String(g.note || '').slice(0, 240), evidence_quote: quote.slice(0, 240) };
+        if (!bad.length) return { ...g, requirement: g.requirement, status: g.status, note: String(g.note || '').slice(0, 240), evidence_quote: quote.slice(0, 240) };
         unverified++;
         return {
-          requirement: g.requirement,
+          ...g, unverified: true,
           status: g.status === 'matched' ? 'partial' : g.status,
           note: 'Evidence not verified against your profile (' + bad.join(', ') + ' not found). Treat as partial.',
           evidence_quote: quote.slice(0, 240)

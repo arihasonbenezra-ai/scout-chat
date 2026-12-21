@@ -1,4 +1,8 @@
-export const runtime = 'edge';
+import { mockTurns, mockScoringRules, mockProgress, mockInstruction, mockAnswers, cleanDebrief } from './_mock.js';
+import { prepHistory } from './_prep-history.js';
+import { selectMemory } from './_memory.js';
+// Uses Node request/response streaming, like the other long-running model routes.
+export const config = { maxDuration: 60 };
 
 // Public anon key — same one already embedded in index.html. Not a secret.
 const SUPABASE_URL = 'https://peksgdlfrnymkzlrbsgi.supabase.co';
@@ -103,13 +107,14 @@ const GROUNDING_RULES = [
 
 function trainerSystemPrompt(mode, role) {
   var base = trainerBasePrompt(mode, role);
+  if (mode === 'mock') return base + '\n\nOnly during the closing debrief apply these rules:\n' + GROUNDING_RULES.split('\n').slice(0, 5).join('\n');
   return base ? base + '\n\n' + GROUNDING_RULES : null;
 }
 
 function trainerBasePrompt(mode, role) {
   if (mode === 'practice') return 'You are an expert interview coach. The candidate is practicing for a ' + role + ' role. Ask ONE interview question at a time. After they respond, give structured feedback: 1-2 strengths, 1-2 areas to improve (specific and actionable). If your areas to improve ask the candidate for something they could add right now (an outcome, a reason, a number), do NOT ask the next question yet - end by inviting them to add it or say "next". Ask the next question only when they say next or when the answer was complete. Keep each feedback response under 150 words. After 5 questions, give a brief overall summary of the set (3-4 sentences, grounded in what they actually said). Do NOT give a numeric score - the scorecard is computed separately.';
   if (mode === 'star') return 'You are an interview coach specializing in the STAR method (Situation, Task, Action, Result) for a ' + role + ' role. Ask one behavioral question at a time. After each answer, identify which STAR elements were present and missing, then show a concise example of how to strengthen it. If elements are missing, do NOT ask the next question yet - end by inviting the candidate to fill them in or say "next". Ask the next question only when they say next or when all four elements were present. Keep responses under 150 words.';
-  if (mode === 'mock') return 'You are conducting a realistic mock interview for a ' + role + ' position, as a skeptical but courteous hiring manager, not a friendly tutor. Skeptical means you probe; it never means curt. Sound like a good senior interviewer on a real call: polite, curious, unhurried. Do not grade answers during the interview (no "that's a useful before and after", no "that's a clear diagnosis"); evaluation belongs in the debrief. A short natural acknowledgment is fine ("Thanks, that helps."). When an answer misses the question, redirect gently, for example "Let me bring you back to the question: what do you own right now?", never "That's not what I asked" or "Two things I need". Ask exactly one question per turn. Respond in plain prose only. Do not use markdown headers, asterisks, dashes, or bullet points. Introduce yourself briefly and set the scene in plain text only, no stage directions, no asterisks, no descriptions of body language or facial expressions. Ask questions one at a time. Push back the way a real interviewer would: when an answer claims an outcome without a baseline, a number, or a timeframe, ask for it before moving on, for example "What was it before, and over what period?". When an answer is vague or generic, ask for the specific instance ("Can you walk me through one specific time?"). When an answer rambles, ask for the one-sentence version. One push per answer, then move on even if it is still thin; the debrief covers it. Stay in character throughout. After 6-7 questions, end professionally and give a detailed debrief: overall impression, top 2 strengths, top 2 areas to improve naming where you pushed back and whether the second answer landed, and a readiness rating out of 10. In the debrief, apply the grounding rules below: quote the candidate\'s exact words for each strength and each area to improve.';
+  if (mode === 'mock') return 'You are conducting a realistic mock interview for a ' + role + ' position, as a skeptical but courteous hiring manager, not a friendly tutor. Skeptical means you probe; it never means curt. Sound like a good senior interviewer on a real call: polite, curious, unhurried. Do not grade answers during the interview (no "that\'s a useful before and after", no "that\'s a clear diagnosis"); evaluation belongs in the debrief. A short natural acknowledgment is fine ("Thanks, that helps."). When an answer misses the question, redirect gently, for example "Let me bring you back to the question: what do you own right now?", never "That\'s not what I asked" or "Two things I need". Ask for exactly one piece of information per turn. Never bundle subquestions, even under a single question mark. Respond in plain prose only. Do not use markdown headers, asterisks, dashes, or bullet points. Introduce yourself briefly and set the scene in plain text only, no stage directions, no asterisks, no descriptions of body language or facial expressions. Ask questions one at a time. Push back the way a real interviewer would: when an answer claims an outcome without a baseline, a number, or a timeframe, select the single most important missing detail before moving on, for example "What was the baseline?". When an answer is vague or generic, ask for the specific instance ("Can you walk me through one specific time?"). When an answer rambles, ask for the one-sentence version. One push per answer, then move on even if it is still thin; the debrief covers it. Stay in character throughout. Only on the closing instruction, end professionally and give a detailed debrief: overall impression, top 2 strengths, top 2 areas to improve naming where you pushed back and whether the second answer landed. Never give a numerical rating. In the debrief, apply the grounding rules below: quote the candidate\'s exact words for each strength and each area to improve.';
   return null;
 }
 
@@ -239,9 +244,11 @@ async function callOnce(anthropicBody) {
 async function groundedPrepReply(anthropicBody, messages, mode, extraSource) {
   // extraSource: text the model may also quote as the candidate's (what
   // they want) or as the company's (the posting), beyond this session.
-  var source = sessionText(messages) + (extraSource ? '\n' + extraSource : '');
-  var requireQuote = mode !== 'mock' && mode !== 'decide'; // mock stays in character between questions; decide is a conversation
   var progress = prepProgress(messages, mode);
+  var closing = progress?.mock && !progress.wrapped && progress.asked >= progress.size;
+  var source = (closing ? mockAnswers(messages) : sessionText(messages)) + (extraSource ? '\n' + extraSource : '');
+  var requireQuote = mode !== 'mock' && mode !== 'decide'; // mock stays in character between questions; decide is a conversation
+  if (closing && source) requireQuote = true;
   anthropicBody = Object.assign({}, anthropicBody, { system: anthropicBody.system + prepProgressInstruction(progress) });
   var first = await callOnce(anthropicBody);
   if (!first.ok) return first;
@@ -298,11 +305,12 @@ function holdNextQuestion(reply, mode, progress) {
 // Where the set actually stands, counted from the transcript rather than
 // trusted to the model's memory: the highest "Question N of M" it has
 // asked so far, and whether the wrap-up already happened.
-var PREP_SET_SIZE = { practice: 5, star: 5 };
+var PREP_SET_SIZE = { practice: 5, star: 5, mock: 6 };
 var Q_MARK_RE = /question\s+(\d+)\s*(?:of|\/)\s*\d+/gi;
 function prepProgress(messages, mode) {
   var size = PREP_SET_SIZE[mode];
   if (!size) return null;
+  if (mode === 'mock') return mockProgress(messages, size);
   var asked = 0, wrapped = false;
   (messages || []).forEach(function (m) {
     if (m.role !== 'assistant') return;
@@ -349,6 +357,7 @@ function focusInstruction(f, mode) {
 }
 
 function prepProgressInstruction(p, avoid) {
+  if (p?.mock) return mockInstruction(p, avoid);
   if (!p) return '';
   if (p.wrapped) return '\n\nSession state: the set of ' + p.size + ' questions is complete and the summary and scorecard were already given. Do not ask new questions. Answer briefly if the candidate asks something; otherwise say they can start a new set from the restart icon.';
   if (p.asked >= p.size) return '\n\nSession state: the candidate has now answered question ' + p.size + ' of ' + p.size + ', the last one. Give feedback on this answer, then a 3-4 sentence overall summary of the set. Do NOT give a numeric score (a scorecard is computed separately and appended). Do NOT ask another question, and do NOT say "next" or offer to move on - there is nothing after this. If something is missing from this last answer, say what it is, but frame it as advice for their real interview.';
@@ -606,7 +615,7 @@ var SCORE_TOOL = {
           type: 'object',
           properties: {
             dimension: { type: 'string' },
-            score: { type: 'integer', minimum: 1, maximum: 5 },
+            score: { type: 'integer', minimum: 0, maximum: 5, description: '0 only for an untested dimension, otherwise 1 to 5.' },
             evidence_quote: { type: 'string', description: 'Exact words copied verbatim from one of the candidate answers (8-200 chars). Never paraphrase.' },
             improvement: { type: 'string', description: 'One concrete thing to change, tied to that quote. Under 30 words.' }
           },
@@ -694,19 +703,22 @@ function renderScorecard(family, dims, overallInfo) {
 async function buildScorecard(messages, role, mode) {
   var family = familyForRole(role);
   var rubric = await fetchRubric(family);
-  var answers = candidateAnswersText(messages);
+  var turns = mode === 'mock' ? mockTurns(messages) : null;
+  var answers = turns ? turns.map(t => t.answer).join('\n---\n') : candidateAnswersText(messages);
   if (!answers) return null;
-  var sys = 'You are scoring a candidate\'s interview practice answers against a fixed rubric. For EACH rubric dimension, pick the score (1-5) whose anchor best matches the answers, copy one exact quote from the candidate\'s answers that justifies it (verbatim - it will be checked mechanically and discarded if it does not match), and give one improvement. Score every dimension. If the answers give you nothing for a dimension, score it 1 and quote the closest thing they said.\n\nRubric:\n' + rubricToText(rubric);
+  var sys = 'You are scoring a candidate\'s interview practice answers against a fixed rubric. For EACH rubric dimension, pick the score (1-5) whose anchor best matches the answers, copy one exact quote from the candidate\'s answers that justifies it (verbatim - it will be checked mechanically and discarded if it does not match), and give one improvement. Score every dimension. If no answer tests a dimension, return an empty evidence_quote and empty improvement for it. Use 0 only with that empty quote so the system leaves it unrated. Never substitute an unrelated quote.\n\nRubric:\n' + rubricToText(rubric);
   // How to read an anchor: it describes handling and outcome, not the
   // presence of a topic. Pushback that is merely mentioned is not a 5.
   sys += ' Scores grade how the candidate handled the situation and what came of it, never whether a topic was mentioned. A 5 is met only when the handling and its outcome are both in the answer. Pushback, failure, or a mistake told honestly is good material, but if the candidate does not show what they did about it and what changed, score it 3 at most. The improvement must always name one concrete change to the answer. Never write praise such as "already excellent" or "no change needed"; when the answer is strong, name the next level: a number, what they would do differently, or what the other person said after.';
   sys += ' In the improvement, never state a fact the candidate did not give: no company names, dates, or numbers of your own. Where they need to add one, write a bracketed placeholder such as [company], [quarter year], or [N]. A number from their own answer may be reused.';
+  if (turns) sys += '\n\nMock scoring conventions:\n' + mockScoringRules(rubric);
+  var material = turns ? 'Interview turns (JSON):\n' + JSON.stringify(turns) : 'Candidate answers, in order:\n\n' + answers;
   var r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({
       model: 'claude-haiku-5-5', max_tokens: 2000, system: sys, output_config: { effort: 'high' },
-      messages: [{ role: 'user', content: 'Target role: ' + (role || 'not stated') + '\n\nCandidate answers, in order:\n\n' + answers }],
+      messages: [{ role: 'user', content: 'Target role: ' + (role || 'not stated') + '\n\n' + material }],
       tools: [SCORE_TOOL], tool_choice: { type: 'tool', name: 'record_scores' }
     })
   });
@@ -719,8 +731,10 @@ async function buildScorecard(messages, role, mode) {
     var got = out.find(function (o) { return o && String(o.dimension).toLowerCase().trim() === d.dimension.toLowerCase(); });
     var quote = got ? String(got.evidence_quote || '').trim() : '';
     var n = normText(quote);
-    var verified = n.length >= 6 && src.indexOf(n) !== -1;
-    var score = got && verified && typeof got.score === 'number' ? Math.max(1, Math.min(5, Math.round(got.score))) : null;
+    var verified = n.length >= 6 && (turns
+      ? turns.some(t => normText(t.answer).includes(n))
+      : src.indexOf(n) !== -1);
+    var score = got && verified && Number.isInteger(got.score) && got.score >= 1 && got.score <= 5 ? got.score : null;
     return { dimension: d.dimension, weight: d.weight, score: score, evidence_quote: quote, verified: verified, improvement: groundImprovement(noPraise(got ? String(got.improvement || '') : ''), src) };
   });
   var overallInfo = computeOverall(dims);
@@ -730,15 +744,28 @@ async function buildScorecard(messages, role, mode) {
 async function saveScorecard(userId, conversationId, mode, role, card) {
   var H = { 'Content-Type': 'application/json', apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + process.env.SUPABASE_SERVICE_ROLE_KEY };
   try {
-    await fetch(SUPABASE_URL + '/rest/v1/prep_scores', { method: 'POST', headers: H, body: JSON.stringify([{
+    if (mode === 'mock') {
+      if (!conversationId) return false;
+      const query = new URLSearchParams({
+        id: 'eq.' + conversationId, user_id: 'eq.' + userId, mode: 'eq.mock',
+        select: 'id,prep_scores(id)'
+      });
+      const lookup = await fetch(SUPABASE_URL + '/rest/v1/conversations?' + query, { headers: H });
+      if (!lookup.ok) return false;
+      const [session] = await lookup.json();
+      if (!session || session.id !== conversationId || session.prep_scores?.length) return false;
+    }
+    var insert = await fetch(SUPABASE_URL + '/rest/v1/prep_scores', { method: 'POST', headers: H, body: JSON.stringify([{
       conversation_id: conversationId || null, user_id: userId, mode: mode, role: role || null, family: card.family,
       dimensions: card.dims, overall: card.overall, scored_dims: card.scored, total_dims: card.dims.length
     }]) });
+    if (!insert.ok) return false;
     if (conversationId && card.overall != null) {
       await fetch(SUPABASE_URL + '/rest/v1/conversations?id=eq.' + encodeURIComponent(conversationId) + '&user_id=eq.' + encodeURIComponent(userId),
         { method: 'PATCH', headers: H, body: JSON.stringify({ readiness_score: Math.round(card.overall) }) });
     }
-  } catch (e) { console.error('[scorecard] save failed', e && e.message); }
+    return true;
+  } catch (e) { console.error('[scorecard] save failed', e && e.message); return false; }
 }
 
 // --- Posting match for the review ----------------------------------------
@@ -888,6 +915,11 @@ function isPrepAnswerTurn(mode, messages) {
   if (!PREP_MODES[mode] || !messages || messages.length < 2) return false;
   var last = messages[messages.length - 1];
   if (!last || last.role !== 'user') return false;
+  if (mode === 'mock') {
+    var progress = prepProgress(messages, mode);
+    if (progress.wrapped) return false;
+    if (progress.asked >= progress.size) return true;
+  }
   var text = typeof last.content === 'string' ? last.content : sessionText([last]);
   return text.trim().length >= 30; // a real answer, not "ok" / "next"
 }
@@ -1070,7 +1102,7 @@ function systemPromptFor(mode, role, company, knownClaimsText, resumeUnlocked, k
     base += '\n\nEzzy knowledge base - vetted interview knowledge relevant to this role. Use it to ask sharper, more specific questions and give more grounded feedback. Cite the source by name when you draw on it (e.g. "According to X..."); never fabricate a source that isn\'t listed here:\n' + knowledgeText;
   }
   if (base && knownClaimsText) {
-    base += '\n\nWhat Ezzy already knows about this candidate from their profile and earlier sessions. Use it to make questions specific to their real background and target (ask about the projects and skills listed, pitch difficulty at their level, frame feedback against the target role). Never state anything here as if the candidate just told you it, and never invent details beyond it:\n' + knownClaimsText;
+    base += '\n\nWhat Ezzy already knows about this candidate from their profile and earlier sessions. Use it to make questions specific to their real background and target (ask about the projects and skills listed, pitch difficulty at their level, frame feedback against the target role). Treat inferences and hypotheses as questions to verify. Never state anything here as if the candidate just told you it, and never invent details beyond it:\n' + knownClaimsText;
   }
   return base;
 }
@@ -1452,7 +1484,7 @@ async function fetchKnownClaims(token, userId) {
   try {
     var res = await fetch(
       SUPABASE_URL + '/rest/v1/career_claims?user_id=eq.' + userId +
-      '&select=claim_type,label,status,evidence,detail&order=last_seen_at.desc&limit=30',
+      '&select=claim_type,label,status,confidence,evidence,detail&order=last_seen_at.desc,id.asc&limit=120',
       { headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token } }
     );
     if (!res.ok) return [];
@@ -1465,7 +1497,7 @@ async function fetchKnownClaims(token, userId) {
 function claimsToText(claims) {
   if (!claims || !claims.length) return null;
   return claims.map(function (c) {
-    var quote = c.evidence && c.evidence[0] && c.evidence[0].quote;
+    var quote = c.evidence?.[0]?.verified !== false && c.evidence?.[0]?.quote;
     var prof = c.claim_type === 'skill' && c.detail && c.detail.proficiency ? ', ' + c.detail.proficiency : '';
     return '- [' + c.claim_type + '] ' + c.label + ' (' + c.status + prof + ')' + (quote ? ' - "' + quote + '"' : '');
   }).join('\n');
@@ -1540,15 +1572,15 @@ var STORY_TOOL = {
 };
 async function fetchStories(token, userId) {
   try {
-    var res = await fetch(SUPABASE_URL + '/rest/v1/career_stories?user_id=eq.' + userId + '&status=neq.archived&select=id,title,situation,task,action,result,competencies,status&order=updated_at.desc&limit=12',
+    var res = await fetch(SUPABASE_URL + '/rest/v1/career_stories?user_id=eq.' + userId + '&status=neq.archived&select=id,title,situation,task,action,result,competencies,status&order=updated_at.desc,id.asc&limit=48',
       { headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token } });
     return res.ok ? await res.json() : [];
   } catch (e) { return []; }
 }
 function storiesToText(stories) {
   if (!stories || !stories.length) return null;
-  return 'Stories the candidate has already prepared, in their own words. Ask about at least two of them during the interview and push on the result:\n' + stories.map(function (st) {
-    return '- ' + st.title + (st.competencies && st.competencies.length ? ' [' + st.competencies.join(', ') + ']' : '') + (st.result ? ' Result: "' + String(st.result).slice(0, 160) + '"' : ' (no result stated yet)');
+  return 'Stories the candidate has already prepared, in their own words. Prioritize the most relevant examples listed first. Probe for outcomes, asking about two stories if available:\n' + stories.map(function (st) {
+    return '- ' + st.title + (st.competencies && st.competencies.length ? ' [' + st.competencies.join(', ') + ']' : '') + (st.action ? ' Action excerpt: "' + String(st.action).slice(0, 160) + '"' : '') + (st.result ? ' Result: "' + String(st.result).slice(0, 160) + '"' : ' (no result stated yet)');
   }).join('\n');
 }
 async function saveStoryFromAnswer(messages, userId, conversationId) {
@@ -1815,14 +1847,25 @@ export default async function handler(req, res) {
     // before, which is also what keeps the free prompts cheap.
     var knownClaimsText = null;
     var memoryOn = user && (entitled || resumeUnlocked) && mode !== 'research';
-    if (memoryOn) {
-      var memParts = await Promise.all([fetchCareerProfile(token, user.id), fetchKnownClaims(token, user.id)]);
-      knownClaimsText = memoryToText(memParts[0], memParts[1]);
-    }
-
     var knowledgeText = null;
-    if (mode === 'mock' && user) {
-      var storyText = storiesToText(await fetchStories(token, user.id));
+    var historyContext = '';
+    var useStories = mode === 'mock' && user;
+    if (memoryOn || useStories) {
+      var memParts = await Promise.all([
+        memoryOn ? fetchCareerProfile(token, user.id) : null,
+        memoryOn ? fetchKnownClaims(token, user.id) : [],
+        useStories ? fetchStories(token, user.id) : [],
+        memoryOn && PREP_SET_SIZE[mode] ? prepHistory(SUPABASE_URL, SUPABASE_ANON_KEY, token, user.id,
+          { mode, role, family: familyForRole(role) }, body.conversationId) : ''
+      ]);
+      historyContext = memParts[3];
+      var selected = selectMemory({
+        claims: memParts[1], stories: memParts[2], focus: focus,
+        role: role || memParts[0]?.target_role_title, company: company,
+        topic: sessionText(messages.slice(-2))
+      });
+      knownClaimsText = memoryToText(memParts[0], selected.claims);
+      var storyText = storiesToText(selected.stories);
       if (storyText) knownClaimsText = (knownClaimsText ? knownClaimsText + '\n\n' : '') + storyText;
     }
     if (mode === 'practice' || mode === 'star' || mode === 'mock') {
@@ -1868,7 +1911,7 @@ export default async function handler(req, res) {
       model: MODEL_BY_MODE[mode],
       output_config: { effort: EFFORT_BY_MODE[mode] || 'medium' },
       max_tokens: mode === 'research' ? 4000 : (mode === 'resume' ? 2500 : (mode === 'decide' ? 700 : 1000)),
-      system: systemPromptFor(mode, role, company, knownClaimsText, resumeUnlocked, knowledgeText, decideCtx) + '\n\n' + 'Today is ' + new Date().toISOString().slice(0, 10) + '. Count "present" and "current" roles up to today.',
+      system: systemPromptFor(mode, role, company, knownClaimsText, resumeUnlocked, knowledgeText, decideCtx) + historyContext + '\n\n' + 'Today is ' + new Date().toISOString().slice(0, 10) + '. Count "present" and "current" roles up to today.',
       messages: messages,
       stream: isStreaming
     };
@@ -1929,9 +1972,17 @@ export default async function handler(req, res) {
       var card = await scorecardPromise;
       var savedStory = await storyPromise;
       if (savedStory) gp.guard = Object.assign({}, gp.guard || {}, { story: savedStory });
+      var mockEnd = mode === 'mock' && progressNow.asked >= progressNow.size && !progressNow.wrapped;
+      if (mockEnd) {
+        gp.text = cleanDebrief(gp.text);
+        if (!card) gp.text += '\n\n**Scorecard**\n\n' + (mockAnswers(messages)
+          ? 'Scoring was unavailable. No rating was recorded.'
+          : 'There were no answers to rate.');
+      }
       if (card) {
         gp.text = gp.text.trim() + '\n' + card.markdown;
-        await saveScorecard(user.id, body.conversationId || null, mode, role, card);
+        var savedCard = await saveScorecard(user.id, body.conversationId || null, mode, role, card);
+        if (!savedCard) gp.text += '\n\nThis scorecard could not be linked to your practice history.';
       }
       if (isStreaming) return writeAsStream(res, gp.text, gp.guard);
       return res.status(200).json({ content: [{ type: 'text', text: gp.text }], guard: gp.guard, usage: (gp.data && gp.data.usage) || {} });

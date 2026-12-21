@@ -1,3 +1,5 @@
+import { evidenceGuard, evidenceInstruction } from './_evidence.js';
+import { gradingInstruction, gradeFields, gradeRequirements } from './_requirements.js';
 // Node runtime, not edge: this call reads a posting and makes model
 // calls before it can answer, and an edge function that has not started
 // its response within 25 seconds is cut off with no body. Node gets a
@@ -43,6 +45,8 @@ const REQUIREMENTS_TOOL = {
 };
 
 const GAP_SYSTEM = [
+  gradingInstruction, evidenceInstruction,
+  'Use only the resume for evidence_quote. Prior claims are context only.',
   "You are Ezzy, assessing how well a candidate matches a target job's requirements.",
   "You are given the job's requirements, the candidate's resume, and additional career evidence Ezzy already has about this candidate from earlier sessions (may be empty).",
   '',
@@ -66,11 +70,10 @@ const GAP_TOOL = {
         items: {
           type: 'object',
           properties: {
-            requirement: { type: 'string' },
-            status: { type: 'string', enum: ['matched', 'partial', 'missing'] },
-            note: { type: 'string' }
+            ...gradeFields,
+            evidence_quote: { type: 'string' }
           },
-          required: ['requirement', 'status', 'note']
+          required: [...Object.keys(gradeFields), 'evidence_quote']
         }
       }
     },
@@ -260,8 +263,9 @@ export default async function handler(req, res) {
       gapSystem += '\n\nEzzy knowledge base - general recruiting/resume-screening knowledge to inform your judgment (do not cite it in the notes, just use it to judge more like an experienced recruiter would):\n' + recruitingKnowledgeText;
     }
 
-    var gapOutput = await anthropicToolCall('claude-haiku-5-5', gapSystem, userContent, GAP_TOOL, 1500);
-    var gaps = (gapOutput && Array.isArray(gapOutput.gaps)) ? gapOutput.gaps : [];
+    var gaps = await gradeRequirements(requirements, correction =>
+      anthropicToolCall('claude-haiku-5-5', gapSystem + correction, userContent, GAP_TOOL, 2400));
+    if (!gaps) return res.status(502).json({ error: 'Ezzy could not assess every requirement. Please try again.' });
 
     // Evidence notes are paraphrases, not quotes, so the one hard check that
     // is cheap and decisive is numbers: every number in a note must exist in
@@ -272,7 +276,8 @@ export default async function handler(req, res) {
     var cores = {};
     srcTokens.forEach(function (t) { var c = t.replace(/[^0-9.]/g, '').replace(/\.$/, ''); if (c) cores[c] = true; });
     var unverified = 0;
-    gaps = gaps.map(function (g) {
+    gaps = gaps.map(evidenceGuard(resumeText)).map(function (g) {
+      if (g.unverified) { unverified++; return g; }
       if (!g || typeof g.note !== 'string') return g;
       var bad = normT(g.note).split(' ').filter(function (t) {
         if (!/\d/.test(t) || srcTokens.indexOf(t) !== -1) return false;
@@ -282,7 +287,7 @@ export default async function handler(req, res) {
       if (!bad.length) return g;
       unverified++;
       return {
-        requirement: g.requirement,
+        ...g, unverified: true,
         status: g.status === 'matched' ? 'partial' : g.status,
         note: 'Evidence not verified against your resume (' + bad.join(', ') + ' not found). Treat as partial.'
       };

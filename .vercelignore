@@ -1,0 +1,10 @@
+# Development-only evaluations, local instructions and planning documents.
+evals/
+tests/
+AGENTS.md
+EZZY_*.md
+.env
+.env.*
+.claude/
+supabase/migrations/
+supabase/staging/

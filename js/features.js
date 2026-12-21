@@ -492,11 +492,12 @@ async function loadDashboard(){
   var q = await Promise.all([
     sb.from('career_profile').select('*').eq('user_id', uid).maybeSingle(),
     sb.from('career_claims').select('id,claim_type,label,status,detail,evidence').eq('user_id', uid).order('last_seen_at',{ascending:false}),
-    sb.from('prep_scores').select('id,mode,role,family,dimensions,overall,scored_dims,total_dims,created_at,conversation_id').eq('user_id', uid).order('created_at',{ascending:false}).limit(8),
+    sb.from('prep_scores').select('id,mode,role,family,dimensions,overall,scored_dims,total_dims,created_at,conversation_id').eq('user_id', uid).order('created_at',{ascending:false}).limit(24),
     sb.from('conversations').select('id,mode,role,archived_at,created_at,updated_at,answer_count,readiness_score,research_company,resume_stage,research_stage').eq('user_id', uid).order('updated_at',{ascending:false}).limit(12),
     sb.from('career_stories').select('id,title,competencies,status,result').eq('user_id', uid).order('updated_at',{ascending:false}).limit(3),
-    sb.from('career_opportunities').select('id,company,role_title,stage,fit_score,updated_at,posting,url').eq('user_id', uid).order('updated_at',{ascending:false}).limit(25),
-    sb.from('resume_scores').select('id,conversation_id,overall,dimensions,scored_dims,total_dims,created_at,has_posting').eq('user_id', uid).order('created_at',{ascending:false}).limit(1)
+    sb.from('career_opportunities').select('id,company,role_title,stage,fit_score,fit_reasons,updated_at,posting,url').eq('user_id', uid).order('updated_at',{ascending:false}).limit(25),
+    sb.from('resume_scores').select('id,conversation_id,overall,dimensions,scored_dims,total_dims,created_at,has_posting').eq('user_id', uid).order('created_at',{ascending:false}).limit(1),
+    import('./prep-trends.js?v=6997794b')
   ].map(function(pr){ return pr.then(function(r){ return r; }, function(e){ return {error:e}; }); }));
   var profile = (q[0] && q[0].data) || {};
   var claims = (q[1] && q[1].data) || [];
@@ -511,7 +512,8 @@ async function loadDashboard(){
   var lastRole = latest && latest.role ? latest.role : (past[0] && past[0].role) || null;
   DASH_ROLE = profile.target_role_title || lastRole || null;
   DASH_PROFILE = profile; BRAIN_PROFILE = profile;
-  var d = { name:name, profile:profile, claims:claims, scores:scores, past:past, stories:stories, opps:opps, latest:latest, resumeScore:resumeScore };
+  var trends = q[7]?.prepTrends?.(scores, latest) || [];
+  var d = { trends:trends, name:name, profile:profile, claims:claims, scores:q[7]?.comparableSets?.(scores, latest) || [], past:past, stories:stories, opps:opps, latest:latest, resumeScore:resumeScore };
   if(dashNeedsOnboarding(d)){ setDashHash(''); renderOnboarding(body, d); return; }
   ONB = null;
   if(DASH_BOOT_HASH){ var bh = DASH_BOOT_HASH; DASH_BOOT_HASH = null; if(routeDashHash(bh)) return; }
@@ -531,7 +533,7 @@ function renderDashboard(body, d){
 
   // Greeting + primary actions
   var sub = latest && latest.overall != null
-    ? 'Your latest set scored ' + latest.overall + ' out of 10. The next one is aimed at your two lowest marks.'
+    ? 'Your latest set scored ' + latest.overall + ' out of 10. Your scorecard shows where to focus next.'
     : (p.target_role_title ? 'Run a Practice set to get your first scorecard.' : 'Start by telling Ezzy what you\u2019re going for, or paste your resume.');
   html += '<div class="dash-top"><div><h1 class="dash-h1">' + dashGreeting(d.name) + '</h1><div class="dash-sub">' + sub + '</div></div></div>';
 
@@ -636,17 +638,8 @@ function renderDashboard(body, d){
   html += '</div>';
   }
 
-  // A weak spot is only fixed when it stays fixed: 4 or better in the
-  // last three rated sets after being low before. Low in two of the last
-  // three is a recurring one, and goes first in the next set.
-  var DIM_HIST = {};
-  (d.scores || []).forEach(function(sc){ (Array.isArray(sc.dimensions) ? sc.dimensions : []).forEach(function(x){ if(x.score == null) return; (DIM_HIST[x.dimension] = DIM_HIST[x.dimension] || []).push(x.score); }); });
   var dimTrend = function(name){
-    var hist = DIM_HIST[name] || []; // newest first
-    var last3 = hist.slice(0, 3);
-    if(last3.length >= 2 && last3.filter(function(v){ return v <= 3; }).length >= 2) return { key:'recurring', label:'Low ' + last3.filter(function(v){ return v <= 3; }).length + ' of your last ' + last3.length };
-    if(last3.length === 3 && last3.every(function(v){ return v >= 4; }) && hist.slice(3).some(function(v){ return v <= 3; })) return { key:'fixed', label:'Fixed, 3 sets running' };
-    return null;
+    return d.trends.find(function(t){ return t.dimension === name; });
   };
 
   // Latest scorecard (span 2), only once there is one.
@@ -675,7 +668,7 @@ function renderDashboard(body, d){
   var staleOpp = (d.opps || []).filter(oppStale).sort(function(a,b){ return new Date(a.updated_at) - new Date(b.updated_at); })[0];
   if(staleOpp && !locked) next.push({hot:!next.length, t:'Any news from ' + (staleOpp.company || staleOpp.role_title) + '?', s:(OPP_STAGE_LABEL[staleOpp.stage] || staleOpp.stage) + ' since ' + dashDate(staleOpp.updated_at) + ', nothing logged after. Record what happened, even if it is nothing yet.', fn:'dashShowOpportunity(\'' + staleOpp.id + '\')'});
   var recurring = lowNames.filter(function(n){ var t = dimTrend(n); return t && t.key === 'recurring'; });
-  if(lowNames.length === 2) next.push({hot:!next.length, t:'Practice: ' + lowNames[0].toLowerCase() + ' and ' + lowNames[1].toLowerCase(), s: recurring.length ? recurring.map(function(n){ return n.charAt(0).toUpperCase() + n.slice(1).toLowerCase(); }).join(' and ') + (recurring.length === 1 ? ' has' : ' have') + ' been low more than once. Fixed means three good sets in a row.' : 'Five questions aimed at your two lowest marks.', fn:'dashPractice()'});
+  if(lowNames.length === 2 && latest.role === DASH_ROLE) next.push({hot:!next.length, t:'Practice: ' + lowNames[0].toLowerCase() + ' and ' + lowNames[1].toLowerCase(), s: recurring.length ? recurring.map(function(n){ return n.charAt(0).toUpperCase() + n.slice(1).toLowerCase(); }).join(' and ') + (recurring.length === 1 ? ' has' : ' have') + ' been low more than once. Compare rated sets for the same role and mode.' : 'Use your next set to work on these two areas.', fn:'dashPractice()'});
   else if(!latest) next.push({hot:!next.length, t:'Run your first Practice set', s:'Five questions, feedback on each, then a scorecard.', fn:'dashPractice()'});
   if(rsLow && d.resumeScore.overall != null && d.resumeScore.overall < 8) next.push({t:'Resume: ' + rsLow.dimension.toLowerCase() + ' scored ' + rsLow.score + '/5', s:(rsLow.improvement || 'Fix it, then run the review again to see the score move.').slice(0,120), fn:'dashResume()'});
   if(!d.opps.length && !locked) next.push({t:'Paste a real posting', s:'Get a requirement-by-requirement match, not a guess.', fn:'dashPostingEntry()'});
@@ -1350,7 +1343,7 @@ function oppFacts(o){
 // place: a clean apply needs this fit with nothing required missing; below
 // the floor, or with this many required items missing, it is a skip;
 // everything between is "apply with these fixes".
-var VERDICT = { applyFit: 75, skipFit: 40, skipRequiredMissing: 2, maxFixes: 3 };
+var VERDICT = { applyFit: 75, skipFit: 40, maxFixes: 3 };
 function oppVerdict(o){
   var out = { key: null, label: '', why: '', fixes: [], caveat: '' };
   if(!o || o.fit_score == null) return out;
@@ -1361,12 +1354,24 @@ function oppVerdict(o){
   var missingReq = gaps.filter(function(g){ return g.status === 'missing' && isReq(g); });
   var partials = gaps.filter(function(g){ return g.status === 'partial'; }).sort(function(a,b){ return (isReq(b)?1:0) - (isReq(a)?1:0); });
   var names = function(list){ return list.map(function(g){ return g.requirement; }).join('; '); };
-  if(o.fit_score < VERDICT.skipFit || missingReq.length >= VERDICT.skipRequiredMissing){
+  var unresolved = gaps.filter(function(g){
+    return isReq(g) && g.status !== 'matched' && (g.qualification === 'eligibility' || g.support === 'scope_gap' || g.unverified);
+  });
+  var checks = Array.from(new Set(unresolved.concat(missingReq.filter(function(g){ return g.qualification !== 'trainable'; }))));
+  if(checks.length){
+    out.key = 'review'; out.label = 'Check requirements';
+    out.why = 'Confirm these required qualifications before applying. The evidence on file is incomplete for ' + names(checks) + '.';
+    out.caveat = 'If you meet them, add a concrete example or credential before applying.';
+    return out;
+  }
+  if(missingReq.length && o.fit_score >= VERDICT.applyFit){
+    out.key = 'apply'; out.label = 'Apply';
+    out.why = 'Your overall match is strong. Confirm whether the employer offers training for ' + names(missingReq) + '.';
+    return out;
+  }
+  if(o.fit_score < VERDICT.skipFit){
     out.key = 'skip'; out.label = 'Skip';
-    out.why = missingReq.length >= VERDICT.skipRequiredMissing
-      ? missingReq.length + ' required items have no evidence anywhere in your resume or profile: ' + names(missingReq) + '. A better-written resume does not close that.'
-      : 'Too little of what this posting asks for shows up in your resume or profile.';
-    out.caveat = 'If you do have that experience and Ezzy has not seen it, add it to your resume and score the posting again.';
+    out.why = 'Too little of what this posting asks for shows up in your resume or profile.';
     return out;
   }
   if(o.fit_score >= VERDICT.applyFit && !missingReq.length){
@@ -1382,7 +1387,7 @@ function oppVerdict(o){
   out.why = out.fixes.length
     ? 'You have related experience for ' + (out.fixes.length === 1 ? 'this item' : 'these items') + ', but the resume does not show it at the level the posting asks for.'
     : 'Close, but not a clean match.';
-  if(missingReq.length) out.caveat = 'One required item has no evidence at all: ' + names(missingReq) + '. A resume fix will not cover it, so be ready to speak to it.';
+  if(missingReq.length) out.caveat = 'Ask about training for ' + names(missingReq) + '.';
   return out;
 }
 // The posting's stated facts next to the saved target. Only lines where
@@ -1409,8 +1414,8 @@ function oppVsTarget(o, p){
 function oppFitLabel(o){
   if(o.fit_score == null) return '<span class="dash-nr">not scored</span>';
   var v = oppVerdict(o);
-  var cls = v.key === 'apply' ? 'dash-score' : v.key === 'fix' ? 'dash-score mid' : 'dash-score low';
-  var short = v.key === 'apply' ? 'Apply' : v.key === 'fix' ? 'Apply with fixes' : 'Skip';
+  var cls = v.key === 'apply' ? 'dash-score' : (v.key === 'fix' || v.key === 'review') ? 'dash-score mid' : 'dash-score low';
+  var short = v.key === 'review' ? 'Check requirements' : v.key === 'apply' ? 'Apply' : v.key === 'fix' ? 'Apply with fixes' : 'Skip';
   return '<span class="' + cls + '">' + short + ' · ' + o.fit_score + '%</span>';
 }
 // An opportunity in motion that has had no update for a week: time to ask.
@@ -1540,7 +1545,7 @@ async function dashShowOpportunities(){
   var sessionRes = await window.supabaseClient.auth.getSession();
   var session = sessionRes.data && sessionRes.data.session;
   if(!session) return;
-  var r = await window.supabaseClient.from('career_opportunities').select('id,company,role_title,stage,fit_score,updated_at,posting').eq('user_id', session.user.id).order('updated_at',{ascending:false});
+  var r = await window.supabaseClient.from('career_opportunities').select('id,company,role_title,stage,fit_score,fit_reasons,updated_at,posting').eq('user_id', session.user.id).order('updated_at',{ascending:false});
   var rows = r.data || [];
   var inner = rows.length ? rows.map(dashOppRow).join('') : '<div class="dash-empty"><div class="dash-empty-t">Nothing tracked yet</div><div class="dash-empty-s">Paste a posting and it lands here with a fit score and the reason.</div></div>';
   if(isCareerPlan()) inner += '<button class="dash-link" style="align-self:flex-start" onclick="dashAddOpportunity()">+ Add a posting</button>';
