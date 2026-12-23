@@ -85,7 +85,7 @@ async function updateAuthUI(user){
     
     // Migrate anonymous data first (if any), then check onboarding
     await migrateAnonymousToAccount(user);
-    checkAndShowOnboarding(user);
+    const onboarding = checkAndShowOnboarding(user);
     // Two versions of Ezzy: Career plan accounts get the dashboard as home;
     // Job Search / free accounts keep the pill landing and can open the
     // dashboard as a locked preview from the My Career link.
@@ -93,14 +93,22 @@ async function updateAuthUI(user){
     renderPlanMenuItem();
     var navHome = document.getElementById('navHome');
     if(navHome) navHome.classList.add('show');
-    if(isCareerPlan() && !MODE && emptyState && emptyState.style.display !== 'none') showDashboard();
+    if(typeof DASH_OWNER !== 'undefined' && DASH_OWNER !== user.id) return;
+    if(requestedPlan) clearRoleIntent();
+    if(roleIntentPending()) openRoleSearch();
+    else if(isCareerPlan() && !DASH_ON && !MODE && emptyState && emptyState.style.display !== 'none') showDashboard();
     settleCheckout(user.id);
+    if(requestedPlan){
+      await onboarding;
+      if(DASH_OWNER===user.id) openRequestedPlan();
+    }
   } else {
     signInBtn.style.display = 'inline-flex';
     userMenu.style.display = 'none';
     var navHome2 = document.getElementById('navHome');
     if(navHome2) navHome2.classList.remove('show');
     hideDashboard();
+    if(requestedPlan && !document.getElementById('authModal').classList.contains('active')) showAuthModal('signup');
   }
 }
 
@@ -115,6 +123,7 @@ async function signOut(){
   var displayName = (nameEl && nameEl.textContent) ? nameEl.textContent.trim() : '';
   var d = document.getElementById('authUserDropdown');
   if(d) d.classList.remove('active');
+  clearRoleIntent();
   await window.supabaseClient.auth.signOut();
   clearChatState();
   showGoodbyeOverlay(displayName);
@@ -199,7 +208,7 @@ function signInFromGoodbye(){
 
 // Override onAuthSuccess from earlier to update UI
 function onAuthSuccess(user){
-  hideAuthModal();
+  hideAuthModal(true);
   updateAuthUI(user);
   if(pendingGatedRetry){
     try { localStorage.removeItem('ezzy_pending_retry'); } catch(e){}

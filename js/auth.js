@@ -3,9 +3,67 @@ function setAuthNote(msg){
   var el = document.getElementById('authNote');
   if(el) el.textContent = msg || '';
 }
+// Keep only the navigation intent through a same-tab OAuth redirect.
+var authOpener = null, roleSignIn = false;
+
+// Landing links choose which pricing card to show. A purchase always needs
+// a separate click in the pricing dialog after the account plan has loaded.
+let requestedPlan = (function(){
+  const url = new URL(location.href);
+  const choice = url.searchParams.get('choose');
+  if(choice){
+    url.searchParams.delete('choose');
+    history.replaceState(history.state,'',url);
+  }
+  let pending;
+  try{
+    pending = JSON.parse(sessionStorage.getItem('ezzyPlanIntent'));
+    sessionStorage.removeItem('ezzyPlanIntent');
+  }catch(e){}
+  if(url.searchParams.has('checkout') || url.hash.includes('type=recovery')) return null;
+  const plan = choice || (pending?.until>Date.now() && pending.plan);
+  return ['resume_review','career'].includes(plan) ? plan : null;
+})();
+function openRequestedPlan(){
+  if(!requestedPlan || !DASH_OWNER || document.getElementById('onboardingOverlay').classList.contains('active')) return;
+  const context = requestedPlan==='resume_review' ? 'resume' : 'career';
+  requestedPlan=null;
+  openPricingModal(context);
+}
+function roleIntentPending(){
+  try { return roleSignIn || Number(sessionStorage.getItem('ezzyRoleIntent')) > Date.now(); }
+  catch(e){ return roleSignIn; }
+}
+function clearRoleIntent(){
+  roleSignIn=false;
+  try{ sessionStorage.removeItem('ezzyRoleIntent'); }catch(e){}
+}
+function openRoleSearch(){
+  clearRoleIntent();
+  showDashboard(true);
+  return loadDashboard('roles');
+}
+async function findMyNextRole(){
+  const session = await window.supabaseClient?.auth.getSession();
+  if(session?.data?.session?.user) return openRoleSearch();
+  if(!window.supabaseClient || session?.error){
+    showSimpleToast('Could not check your account. Please try again.');
+    return;
+  }
+  roleSignIn=true;
+  try{ sessionStorage.setItem('ezzyRoleIntent',String(Date.now()+15*60*1000)); }catch(e){}
+  showAuthModal('signup');
+}
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape' && document.getElementById('authModal')?.classList.contains('active')){
+    e.stopImmediatePropagation();
+    hideAuthModal();
+  }
+},true);
 function showAuthModal(mode){
   var m = document.getElementById('authModal');
   if(!m) return;
+  authOpener=document.activeElement;
   m.classList.remove('forgot-mode');
   if(mode === 'signin'){ m.classList.add('signin-mode'); }
   else { m.classList.remove('signin-mode'); }
@@ -15,10 +73,13 @@ function showAuthModal(mode){
   m.classList.add('active');
   setTimeout(function(){
     var emailEl = document.getElementById('authEmail');
-    if(emailEl) emailEl.focus();
+    if(emailEl && m.classList.contains('active')) emailEl.focus();
   }, 100);
 }
-function hideAuthModal(){
+function hideAuthModal(success){
+  if(!success){ clearRoleIntent(); requestedPlan=null; }
+  if(authOpener?.isConnected && !success) authOpener.focus();
+  authOpener=null;
   var m = document.getElementById('authModal');
   if(m){ m.classList.remove('active'); m.classList.remove('forgot-mode'); }
   showAuthError('');
@@ -107,6 +168,9 @@ function updateAuthCopy(){
   var isSignin = m.classList.contains('signin-mode');
   document.getElementById('authModalTitle').textContent = isSignin ? 'Welcome back' : 'Welcome to Ezzy';
   document.getElementById('authModalSub').textContent = isSignin ? 'Sign in to keep going' : 'Sign up to save your progress';
+  if(requestedPlan) document.getElementById('authModalSub').textContent =
+    (isSignin?'Sign in':'Create an account')+' to review '+(requestedPlan==='career'?'Career at $19.99 a month.':'one resume review for $9.99.');
+  else if(roleSignIn) document.getElementById('authModalSub').textContent = (isSignin?'Sign in':'Create a free account')+' to search openings by job title.';
   document.getElementById('authSubmitBtn').textContent = isSignin ? 'Sign In' : 'Sign Up';
   var toggleLink = document.getElementById('authToggleLink');
   toggleLink.textContent = isSignin ? 'Sign up' : 'Sign in';
@@ -152,7 +216,11 @@ async function handleAuthSubmit(e){
       var result = await window.supabaseClient.auth.signUp({
         email: email,
         password: password,
-        options: { data: { name: name || '' } }
+        options: {
+          data: { name: name || '' },
+          // Confirmation can open a new tab without the original session storage.
+          ...(requestedPlan ? {emailRedirectTo: location.origin+'/?choose='+requestedPlan} : {})
+        }
       });
       if(result.error) throw result.error;
       // With email confirmation on, Supabase answers a signup for an address
@@ -187,9 +255,7 @@ function showAuthError(msg){
 }
 
 function onAuthSuccess(user){
-  console.log('Auth success:', user);
-  hideAuthModal();
-  // For now, just log - we'll handle UI updates in Phase 2C
+  hideAuthModal(true);
 }
 
 async function signInWithGoogle(){
@@ -200,6 +266,9 @@ async function signInWithGoogle(){
   showAuthError('');
   try {
     captureAnonymousState();
+    if(requestedPlan){
+      try{ sessionStorage.setItem('ezzyPlanIntent',JSON.stringify({plan:requestedPlan,until:Date.now()+900000})); }catch(e){}
+    }
     var result = await window.supabaseClient.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -209,6 +278,7 @@ async function signInWithGoogle(){
     if(result.error) throw result.error;
     // Browser redirects to Google, then back here. onAuthStateChange handles the rest.
   } catch(err){
+    try{sessionStorage.removeItem('ezzyPlanIntent');}catch(e){}
     console.error('Google OAuth error:', err);
     showAuthError(err.message || 'Could not start Google sign-in.');
   }

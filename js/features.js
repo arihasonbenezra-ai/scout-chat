@@ -347,7 +347,7 @@ async function practiceFocusFromOpportunity(id){
 // Talk through an opportunity that may not be in Ezzy at all: a recruiter
 // reached out, a friend mentioned it. Starts from what they say.
 function dashDecide(){
-  if(!isCareerPlan()){ openPricingModal(); return; }
+  if(!isCareerPlan()){ openPricingModal('career'); return; }
   window._decideOpportunityId = null;
   var role = DASH_ROLE || (DASH_PROFILE && DASH_PROFILE.current_role_title) || 'Your next role';
   dashStartMode(role, 'decide', 'Talk through an opportunity');
@@ -492,7 +492,7 @@ function dashRoleFamily(role){
   return 'General';
 }
 
-async function loadDashboard(){
+async function loadDashboard(destination){
   OPP_RETURN = null;
   var body = document.getElementById('dashBody');
   if(!body || !window.supabaseClient) return;
@@ -508,7 +508,7 @@ async function loadDashboard(){
     sb.from('prep_scores').select('id,mode,role,family,dimensions,overall,scored_dims,total_dims,created_at,conversation_id').eq('user_id', uid).order('created_at',{ascending:false}).limit(24),
     sb.from('conversations').select('id,mode,role,archived_at,created_at,updated_at,answer_count,readiness_score,research_company,resume_stage,research_stage').eq('user_id', uid).order('updated_at',{ascending:false}).limit(12),
     sb.from('career_stories').select('id,title,competencies,status,result').eq('user_id', uid).order('updated_at',{ascending:false}).limit(3),
-    sb.from('career_opportunities').select('id,company,role_title,stage,fit_score,fit_reasons,updated_at,posting,url').eq('user_id', uid).order('updated_at',{ascending:false}).limit(25),
+    sb.from('career_opportunities').select('id,company,role_title,stage,fit_score,fit_reasons,updated_at,posting,url,source,external_id,career_outcomes(kind,source)').eq('user_id', uid).order('updated_at',{ascending:false}).limit(25),
     sb.from('resume_scores').select('id,conversation_id,overall,dimensions,scored_dims,total_dims,created_at,has_posting').eq('user_id', uid).order('created_at',{ascending:false}).limit(1),
     import('./prep-trends.js?v=6997794b'),
     import('./role-match.js?v=dfd6b7fd')
@@ -532,12 +532,45 @@ async function loadDashboard(){
   DASH_ROLES = null;
   ROLE_VIEW = null;
   var trends = q[7]?.prepTrends?.(scores, latest) || [];
-  var d = { trends:trends, name:name, profile:profile, claims:claims, scores:q[7]?.comparableSets?.(scores, latest) || [], past:past, stories:stories, opps:opps, latest:latest, resumeScore:resumeScore };
+  var d = { history:scores, strategyUnavailable:!!(q[0].error || q[2].error || q[5].error), trends:trends, name:name, profile:profile, claims:claims, scores:q[7]?.comparableSets?.(scores, latest) || [], past:past, stories:stories, opps:opps, latest:latest, resumeScore:resumeScore };
+  if(destination==='roles'){
+    ONB = null;
+    DASH_BOOT_HASH = null;
+    await dashShowRoles();
+    return;
+  }
   if(dashNeedsOnboarding(d)){ setDashHash(''); renderOnboarding(body, d); return; }
   ONB = null;
   if(DASH_BOOT_HASH){ var bh = DASH_BOOT_HASH; DASH_BOOT_HASH = null; if(routeDashHash(bh)) return; }
   setDashHash('');
   renderDashboard(body, d);
+}
+
+function strategyModule(){ return import('./career-strategy.js?v=583a4f63'); }
+
+async function loadCareerPlan(root,d){
+  if(!root || !isCareerPlan()) return;
+  try{
+    const module = await strategyModule();
+    if(!root.isConnected) return;
+    const availability = new Map();
+    const ids = d.opps.filter(o=>o.stage==='considering' && o.source==='job_feed')
+      .map(o=>String(o.external_id).split(':').slice(2).join(':')).filter(id=>/^[a-z0-9_-]+$/i.test(id));
+    if(ids.length){
+      const result = await window.supabaseClient.from('job_listings').select('ats,slug,external_id,active').in('external_id',ids);
+      for(const row of result.data || []) availability.set([row.ats,row.slug,row.external_id].join(':'),row.active);
+    }
+    if(!root.isConnected || !isCareerPlan()) return;
+    module.renderPlan(root,{profile:d.profile,opps:d.opps,scores:d.history,availability},{
+      verdict:oppVerdict,open:dashShowOpportunity,session:(id,label)=>dashShowSession(id,label,'My Career','loadDashboard()'),
+      target:()=>dashEditTarget(),resume:()=>dashResume(),roles:()=>dashShowRoles(),
+      directions:()=>dashShowDirections(),practice:()=>dashPractice(),add:()=>dashAddOpportunity(),
+      history:()=>dashShowOpportunities(),story:()=>dashStar(),mock:()=>{
+        window._practiceFocus = null; window._practiceOpportunityId = null;
+        dashStartMode(DASH_ROLE,'mock','Mock Interview');
+      }
+    });
+  }catch(e){ root.replaceChildren(); console.error('Career plan unavailable',e); }
 }
 
 function renderDashboard(body, d){
@@ -563,19 +596,27 @@ function renderDashboard(body, d){
   var fresh = !latest && !hasKnown && !d.past.length && !d.stories.length && !d.opps.length;
   html += '<div class="dash-grid' + (fresh ? ' two' : '') + '">';
 
+  var showPlan = !locked && !fresh && !d.strategyUnavailable;
+  html += '<nav class="career-shortcuts" aria-label="Career shortcuts">'
+    + '<button onclick="dashShowRoles()">Roles</button><button onclick="dashPractice()">Practice</button>'
+    + (locked ? '<button onclick="dashResume()">Resume</button>' : '<button onclick="dashShowOpportunities()">Applications</button>') + '</nav>';
+  if(showPlan) html += '<section id="careerPlan" class="dash-card span3" aria-label="Career strategy" hidden></section>';
+
   // Start here: the three things a new account needs before Ezzy has
   // enough to work with. Each ticks itself off; the card goes when all do.
   var stepResume = !!(p.resume_text || p.resume_updated_at || d.resumeScore || d.claims.length);
   var stepTarget = !!p.target_role_title;
   var stepPractice = !!(latest || d.past.some(function(x){ return x.mode === 'practice'; }));
   if(!(stepResume && stepTarget && stepPractice)){
-    var step = function(done, n, t, sub, fn){
-      return '<button class="start-step' + (done ? ' done' : '') + '" onclick="' + fn + '"><span class="start-n">' + (done ? '\u2713' : n) + '</span><div><div class="start-t">' + t + '</div><div class="start-s">' + sub + '</div></div></button>';
+    let remaining = 0;
+    const step = function(done, title, detail, action){
+      if(done) return '';
+      return '<button class="start-step" onclick="'+action+'"><span class="start-n">'+(++remaining)+'</span><div><div class="start-t">'+title+'</div><div class="start-s">'+detail+'</div></div></button>';
     };
     html += '<div class="dash-card span3"><div class="dash-card-head"><div class="dash-label">Start here</div><button class="dash-link" onclick="dashShowHelp()">How Ezzy works</button></div><div class="start-steps">'
-      + step(stepResume, 1, 'Add your resume', stepResume ? 'On file. Ezzy learned your skills and experience from it.' : 'Ezzy reads it once and keeps what it learns, each item with the line it came from.', 'dashResume()')
-      + step(stepTarget, 2, 'Set your target', stepTarget ? escapeHtml(p.target_role_title) + '. Matching and prep point at it.' : 'The role you\u2019re going for. Roles, prep and scores all point at it.', 'dashEditTarget()')
-      + step(stepPractice, 3, 'Run one Practice set', stepPractice ? 'Done. Your first scorecard is on this page.' : 'Five questions, feedback on each in your own words, then a scorecard.', 'dashPractice()')
+      + step(stepResume, 'Add your resume', 'See the skills and experience Ezzy finds, along with the lines they came from.', 'dashResume()')
+      + step(stepTarget, 'Set your target', 'Choose a role to guide your job matches and interview practice.', 'dashEditTarget()')
+      + step(stepPractice, 'Practice your first interview', 'Answer five questions and get feedback on each one, plus a scorecard.', 'dashPractice()')
       + '</div></div>';
   }
 
@@ -629,7 +670,7 @@ function renderDashboard(body, d){
   // What Ezzy knows
   var rsLow = dashResumeLow(d.resumeScore);
   if(hasKnown){
-  html += '<div class="dash-card"><div class="dash-card-head"><div class="dash-label">What Ezzy knows</div>' + (d.claims.length ? '<button class="dash-link" id="dashClaimsToggle" onclick="toggleDashClaims()">See all</button>' : '') + '</div>';
+  html += '<div class="dash-card memory"><div class="dash-card-head"><div class="dash-label">Career Brain</div>' + (d.claims.length ? '<button class="dash-link" id="dashClaimsToggle" onclick="toggleDashClaims()">See all</button>' : '') + '</div>';
   if(d.claims.length || p.current_role_title){
     // Two separate facts, kept separate: the current role (and its industry),
     // and total years of experience across the whole career.
@@ -687,7 +728,7 @@ function renderDashboard(body, d){
   var staleOpp = (d.opps || []).filter(oppStale).sort(function(a,b){ return new Date(a.updated_at) - new Date(b.updated_at); })[0];
   if(staleOpp && !locked) next.push({hot:!next.length, t:'Any news from ' + (staleOpp.company || staleOpp.role_title) + '?', s:(OPP_STAGE_LABEL[staleOpp.stage] || staleOpp.stage) + ' since ' + dashDate(staleOpp.updated_at) + ', nothing logged after. Record what happened, even if it is nothing yet.', fn:'dashShowOpportunity(\'' + staleOpp.id + '\')'});
   var recurring = lowNames.filter(function(n){ var t = dimTrend(n); return t && t.key === 'recurring'; });
-  if(lowNames.length === 2 && latest.role === DASH_ROLE) next.push({hot:!next.length, t:'Practice: ' + lowNames[0].toLowerCase() + ' and ' + lowNames[1].toLowerCase(), s: recurring.length ? recurring.map(function(n){ return n.charAt(0).toUpperCase() + n.slice(1).toLowerCase(); }).join(' and ') + (recurring.length === 1 ? ' has' : ' have') + ' been low more than once. Compare rated sets for the same role and mode.' : 'Use your next set to work on these two areas.', fn:'dashPractice()'});
+  if(lowNames.length === 2 && latest.role === DASH_ROLE && (!showPlan || scored[1].score<=3)) next.push({hot:!next.length, t:'Practice: ' + lowNames[0].toLowerCase() + ' and ' + lowNames[1].toLowerCase(), s: recurring.length ? recurring.map(function(n){ return n.charAt(0).toUpperCase() + n.slice(1).toLowerCase(); }).join(' and ') + (recurring.length === 1 ? ' has' : ' have') + ' been low more than once. Compare rated sets for the same role and mode.' : 'Use your next set to work on these two areas.', fn:'dashPractice()'});
   else if(!latest) next.push({hot:!next.length, t:'Run your first Practice set', s:'Five questions, feedback on each, then a scorecard.', fn:'dashPractice()'});
   if(rsLow && d.resumeScore.overall != null && d.resumeScore.overall < 8) next.push({t:'Resume: ' + rsLow.dimension.toLowerCase() + ' scored ' + rsLow.score + '/5', s:(rsLow.improvement || 'Fix it, then run the review again to see the score move.').slice(0,120), fn:'dashResume()'});
   if(!d.opps.length && !locked) next.push({t:'Paste a real posting', s:'Get a requirement-by-requirement match, not a guess.', fn:'dashPostingEntry()'});
@@ -701,7 +742,7 @@ function renderDashboard(body, d){
     {t:(locked ? 'Paste a job posting' : 'Add an opportunity'), fn:'dashPostingEntry()'},
     {t:'Talk through an opportunity', fn:'dashDecide()'}
   ].filter(function(a){ return shownFns.indexOf(a.fn) === -1 && !(locked && a.fn === 'dashDecide()'); });
-  html += '<div class="dash-card"><div class="dash-label">Do next</div>' + shown.map(function(n){
+  html += '<div class="dash-card"><div class="dash-label">' + (showPlan ? 'More actions' : 'Do next') + '</div>' + shown.map(function(n){
     return '<button class="dash-next' + (n.hot?' hot':'') + '" onclick="' + n.fn + '"><div class="dash-next-t">' + escapeHtml(n.t) + '</div><div class="dash-next-s">' + escapeHtml(n.s) + '</div></button>';
   }).join('') + (quick.length ? '<div class="dash-quick">' + quick.map(function(a){
     return '<button class="dash-link" onclick="' + a.fn + '">' + escapeHtml(a.t) + '</button>';
@@ -741,7 +782,6 @@ function renderDashboard(body, d){
   html += '<div class="dash-card' + lastCls + '"><div class="dash-card-head"><div class="dash-label">Opportunities</div><button class="dash-link" onclick="dashShowOpportunities()">All</button></div>';
   html += d.opps.slice(0,3).map(dashOppRow).join('');
   html += '<button class="dash-link" style="align-self:flex-start" onclick="dashAddOpportunity()">+ Add a posting</button>';
-  html += oppCalibrationHtml(d.opps);
   html += '</div>';
   }
 
@@ -750,6 +790,8 @@ function renderDashboard(body, d){
   html += '<div class="dash-foot">Nothing on this page is a guess. Every number and claim links back to your resume, your answers, or a source.</div>';
   body.innerHTML = html;
   dashFillRatings(body);
+  body.parentNode.scrollTop = 0;
+  if(showPlan) loadCareerPlan(body.querySelector('#careerPlan'),d);
   if(roleProfile(p).target_role_title) dashLoadRoles(d);
 }
 
@@ -928,7 +970,7 @@ function roleProfile(p){
 }
 function roleAskTitle(){
   return '<div class="dash-empty"><div class="dash-empty-t">What role are you looking for?</div><div class="dash-empty-s">Open roles at the companies Ezzy follows are matched on the title.</div>'
-    + '<div class="dash-add" style="max-width:520px"><input id="roleQuery" type="text" maxlength="80" placeholder="e.g. Product Manager" onkeydown="if(event.key===\'Enter\')dashSetRoleQuery()"/><button class="dash-btn" onclick="dashSetRoleQuery()">Show roles</button></div></div>';
+    + '<div class="dash-add" style="max-width:520px"><input id="roleQuery" aria-label="Job title" type="text" maxlength="80" placeholder="e.g. Product Manager" onkeydown="if(event.key===\'Enter\')dashSetRoleQuery()"/><button class="dash-btn" onclick="dashSetRoleQuery()">Show roles</button></div></div>';
 }
 function dashSetRoleQuery(){
   var el = document.getElementById('roleQuery');
@@ -937,7 +979,8 @@ function dashSetRoleQuery(){
   ROLE_QUERY = v; DASH_ROLES = null;
   var box = document.getElementById('dashRoles');
   if(box) box.innerHTML = '<div class="dash-muted">Looking for open ' + escapeHtml(v) + ' roles...</div>';
-  dashLoadRoles({ profile: DASH_PROFILE || {}, opps: [] });
+  if(location.hash==='#roles') dashShowRoles();
+  else dashLoadRoles({ profile: DASH_PROFILE || {}, opps: [] });
 }
 function roleTokens(title){
   return String(title || '').toLowerCase().replace(/[^a-z0-9+#\s]/g, ' ').split(/\s+/).filter(function(t){ return t.length >= 2 && !ROLE_SKIP.test(t); });
@@ -1273,7 +1316,7 @@ function renderRolesList(){
   if(!body || !ROLE_VIEW) return;
   var ranked = ROLE_VIEW.ranked, p = ROLE_VIEW.p;
   var sp = roleSplit(ranked), shown = sp.shown, total = roleTotal();
-  var inner = roleFilterBar(true) + roleRows(sp, 80) + roleOlderSection(sp) + ROLE_SOURCE_NOTE;
+  var inner = (ROLE_QUERY && !DASH_PROFILE?.target_role_title ? roleAskTitle() : '') + roleFilterBar(true) + roleRows(sp, 80) + roleOlderSection(sp) + ROLE_SOURCE_NOTE;
   var note = shown.length > 80 ? ', best 80 shown' : ((ROLE_FILTER.loc || 'all') === 'all' && total > ranked.length ? ', newest ' + ranked.length + ' loaded; pick a place to see every role there' : '');
   body.innerHTML = dashView('Roles for you', shown.length + ' recent of ' + total + ' open roles matching “' + escapeHtml(p.target_role_title) + '”' + note + '. Refreshed nightly from each company’s own job board.', 'My Career', 'loadDashboard()', inner);
 }
@@ -1301,10 +1344,17 @@ async function dashShowRoles(){
   setDashHash('roles');
   var p = roleProfile(DASH_PROFILE || {});
   body.innerHTML = dashView('Roles for you', 'Open roles matched to your target.', 'My Career', 'loadDashboard()', '<div class="dash-loading">Loading...</div>');
-  if(!p.target_role_title){ loadDashboard(); return; }
+  if(!p.target_role_title){
+    body.innerHTML = dashView('Roles for you','Search by job title or set a target for future visits.','My Career','loadDashboard()',
+      '<div id="dashRoles">'+roleAskTitle()+'</div>');
+    body.parentNode.scrollTop = 0;
+    document.getElementById('roleQuery').focus();
+    return;
+  }
   var summary = null, ranked = [];
   try{ summary = await roleSummary(p); roleFilterDefault(summary, p); ranked = await dashFetchRoles(p, []); }catch(e){ console.error('roles', e); }
   if(p.user_id && p.user_id !== DASH_OWNER) return;
+  if(location.hash!=='#roles' || !DASH_ON) return;
   ROLE_VIEW = { ranked: ranked, summary: summary, p: p, oppUrls: [], where: 'list' };
   renderRolesList();
   body.parentNode.scrollTop = 0;
@@ -1312,7 +1362,7 @@ async function dashShowRoles(){
 // Reads the full posting from the company's feed, runs the real match, and
 // opens the result as an Opportunity.
 async function dashCheckFit(listingId, btn){
-  if(!isCareerPlan()){ openPricingModal(); return; }
+  if(!isCareerPlan()){ openPricingModal('career'); return; }
   var token = await getAuthTokenIfSignedIn();
   if(!token) return;
   var label = btn ? btn.textContent : '';
@@ -1323,17 +1373,19 @@ async function dashCheckFit(listingId, btn){
     var old = btn.parentNode && btn.parentNode.querySelector('.role-err'); if(old) old.remove();
     if(why) btn.insertAdjacentHTML('afterend', '<div class="role-err">' + escapeHtml(why) + '</div>');
   };
+  const finishReview = window.EzzyFace?.review();
   try{
     var res = await fetch(OPP_URL, { method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer ' + token}, body: JSON.stringify({ listingId: listingId }) });
     var data = await res.json().catch(function(){ return { error: 'HTTP ' + res.status + ' with no body' }; });
     if(!res.ok){
-      if(data.error === 'upgrade_required'){ fail(); openPricingModal(); return; }
+      if(data.error === 'upgrade_required'){ fail(); openPricingModal('career'); return; }
       if(data.error === 'listing_unavailable' || data.error === 'listing_not_found'){ if(btn){ btn.textContent = 'No longer listed'; } return; }
       console.error('check fit', data); fail('Try again', (data.error || 'Failed') + (data.detail ? ': ' + data.detail : '') + ' (' + res.status + ')'); return;
     }
     DASH_ROLES = null; // this role is an opportunity now
     dashShowOpportunity(data.opportunity.id, data.existing ? null : data.opportunity);
   }catch(e){ console.error('check fit', e); fail('Try again', String(e && e.message || e)); }
+  finally{ finishReview?.(); }
 }
 
 // --- Opportunities -----------------------------------------------------------
@@ -1464,22 +1516,6 @@ function oppFitLabel(o){
 var OPP_ACTIVE = { applied:1, screening:1, interviewing:1, offer:1 };
 function oppDaysQuiet(o){ return Math.floor((Date.now() - new Date(o.updated_at).getTime()) / 86400000); }
 function oppStale(o){ return !!(o && OPP_ACTIVE[o.stage] && oppDaysQuiet(o) >= 7); }
-// Fit scores against what actually happened. Counted, not modelled, and
-// only shown once there are enough logged outcomes to mean anything.
-var CAL_MIN = 10;
-function oppCalibrationHtml(opps){
-  var logged = (opps || []).filter(function(o){ return o.fit_score != null && o.stage && o.stage !== 'considering'; });
-  if(!logged.length) return '';
-  if(logged.length < CAL_MIN) return '<div class="dash-muted">How your fit scores line up with what happens shows here after ' + CAL_MIN + ' logged outcomes. ' + logged.length + ' so far.</div>';
-  var heard = { screening:1, interviewing:1, offer:1, accepted:1, hired:1 };
-  var band = function(lo, hi, label){
-    var rows = logged.filter(function(o){ return o.fit_score >= lo && o.fit_score < hi; });
-    if(!rows.length) return '';
-    var h = rows.filter(function(o){ return heard[o.stage]; }).length;
-    return '<div>' + label + ': ' + h + ' of ' + rows.length + ' got a screen or further</div>';
-  };
-  return '<div class="opp-vs" style="border-top:1px solid #EEECE7;padding-top:12px"><span class="opp-sub">Your fit scores, against what happened</span>' + band(70, 101, 'Fit 70 and up') + band(50, 70, 'Fit 50 to 69') + band(0, 50, 'Fit under 50') + '</div>';
-}
 function dashOppRow(o){
   var bits = [OPP_STAGE_LABEL[o.stage] || o.stage].concat(oppFacts(o).slice(0,2));
   bits.push(dashDate(o.updated_at));
@@ -1533,7 +1569,7 @@ function dashFillRatings(root){
 }
 
 function dashAddOpportunity(){
-  if(!isCareerPlan()){ openPricingModal(); return; }
+  if(!isCareerPlan()){ openPricingModal('career'); return; }
   if(!DASH_ON) showDashboard(true);
   var body = document.getElementById('dashBody');
   if(!body) return;
@@ -1561,12 +1597,13 @@ async function dashSubmitOpportunity(){
   if(!token){ say('Sign in first.', true); return; }
   btn.disabled = true; ta.disabled = true;
   say('Reading the posting, then checking it against your profile...');
+  const finishReview = window.EzzyFace?.review();
   try{
     var res = await fetch(OPP_URL, { method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer ' + token}, body: JSON.stringify({ jdText: jd, url: urlEl ? urlEl.value : '' }) });
     var data = await res.json().catch(function(){ return {}; });
     if(!res.ok){
       btn.disabled = false; ta.disabled = false;
-      if(data.error === 'upgrade_required'){ openPricingModal(); say('Opportunities are part of the Career plan.', true); return; }
+      if(data.error === 'upgrade_required'){ openPricingModal('career'); say('Opportunities are part of the Career plan.', true); return; }
       if(data.error === 'posting_too_short'){ say('That’s too short to be a posting. Paste the full description.', true); return; }
       say('Could not score that posting. Try again in a moment.', true);
       console.error('opportunity', data);
@@ -1577,7 +1614,7 @@ async function dashSubmitOpportunity(){
     btn.disabled = false; ta.disabled = false;
     say('Could not reach Ezzy. Check your connection and try again.', true);
     console.error('opportunity', e);
-  }
+  }finally{ finishReview?.(); }
 }
 
 async function dashShowOpportunities(){
@@ -1587,13 +1624,14 @@ async function dashShowOpportunities(){
   var sessionRes = await window.supabaseClient.auth.getSession();
   var session = sessionRes.data && sessionRes.data.session;
   if(!session) return;
-  var r = await window.supabaseClient.from('career_opportunities').select('id,company,role_title,stage,fit_score,fit_reasons,updated_at,posting').eq('user_id', session.user.id).order('updated_at',{ascending:false});
+  var r = await window.supabaseClient.from('career_opportunities').select('id,company,role_title,stage,fit_score,fit_reasons,updated_at,posting,career_outcomes(kind,source)').eq('user_id', session.user.id).order('updated_at',{ascending:false});
   var rows = r.data || [];
-  var inner = rows.length ? rows.map(dashOppRow).join('') : '<div class="dash-empty"><div class="dash-empty-t">Nothing tracked yet</div><div class="dash-empty-s">Paste a posting and it lands here with a fit score and the reason.</div></div>';
+  var inner = r.error ? '<button class="dash-btn" onclick="dashShowOpportunities()">Try again</button>' : rows.length ? rows.map(dashOppRow).join('') : '<div class="dash-empty"><div class="dash-empty-t">Nothing tracked yet</div><div class="dash-empty-s">Paste a posting and it lands here with a fit score and the reason.</div></div>';
   if(isCareerPlan()) inner += '<button class="dash-link" style="align-self:flex-start" onclick="dashAddOpportunity()">+ Add a posting</button>';
-  // The funnel, counted from the rows. Nothing estimated.
-  var cnt = function(list){ return rows.filter(function(o){ return list.indexOf(o.stage) !== -1; }).length; };
-  var funnel = rows.length ? rows.length + ' tracked \u00b7 ' + cnt(['applied','screening','interviewing','offer','accepted','hired','rejected','withdrawn']) + ' applied \u00b7 ' + cnt(['interviewing','offer','accepted','hired']) + ' reached interviews \u00b7 ' + cnt(['offer','accepted','hired']) + ' offers.' : 'Nothing tracked yet.';
+  const strategy = await strategyModule().catch(()=>null);
+  if(DASH_OWNER && DASH_OWNER !== session.user.id) return;
+  var funnel = r.error ? 'Could not load opportunities.' : !rows.length ? 'Nothing tracked yet.' :
+    strategy ? strategy.funnel(rows) : rows.length+' tracked.';
   setDashHash('opps');
   body.innerHTML = dashView('Opportunities', funnel + ' Open one to log where it stands or prep for it.', 'My Career', 'loadDashboard()', inner);
   dashFillRatings(body);
@@ -1701,6 +1739,20 @@ async function dashShowOpportunity(id, row){
     html += '<div class="opp-verdict">No verdict yet</div><div class="dash-text">Save a resume or confirm an accomplishment, then reopen this role to check your fit.</div>';
   }
   html += '</div>';
+
+  if(canEdit && reqs.length && row.fit_score!=null){
+    const strategy = await strategyModule().catch(()=>null);
+    if(!loading.isConnected) return;
+    const views = strategy?.perspectives(row) || [];
+    if(views.length){
+      html += '<div class="dash-label">Two ways to prepare</div><div class="opp-views">' + views.map(function(view){
+        const source = view.source==='confirmed' ? 'Confirmed by you' : view.source==='resume' ? 'Resume' : 'Career profile';
+        return '<section><div class="dash-label">'+escapeHtml(view.title)+'</div><h3>'+escapeHtml(view.headline)+'</h3>'
+          + '<strong>'+escapeHtml(view.name)+'</strong><div class="plan-copy">'+escapeHtml(view.text)+'</div>'
+          + (view.quote ? '<div class="gap-ev">“'+escapeHtml(view.quote)+'” <span>'+source+'</span></div>' : '')+'</section>';
+      }).join('')+'</div>';
+    }
+  }
 
   // Is it for you? The other half of fit, from what they said they want.
   html += '<div class="dash-label">Is it for you?</div><div id="oppWants">' + oppWantsHtml(row, null) + '</div>';
@@ -1831,6 +1883,10 @@ async function dashLogOutcome(id){
     r = await window.supabaseClient.from('career_opportunities').update({ stage: stage, updated_at: new Date().toISOString() }).eq('id', id);
   }
   if(r.error){ console.error('log outcome', r.error); if(btn) btn.disabled = false; if(note) note.textContent = 'Could not save. Try again.'; return; }
+  const firstInterview = stage === 'interviewing' && !(OPP_OUTCOMES || []).some(o=>o.kind === 'interview');
+  if(sel.isConnected && (firstInterview || ['offer','accepted','hired'].includes(stage))){
+    window.EzzyFace?.react('celebrating');
+  }
   dashShowOpportunity(id);
 }
 // People type 185, 185k, $185,000. Anything under 10,000 is read as thousands.
@@ -1925,7 +1981,7 @@ async function dashOppFixes(){
     btn.disabled = false;
     if(!res.ok){
       btn.textContent = 'Show me how to fix these';
-      if(data.error === 'upgrade_required'){ openPricingModal(); return; }
+      if(data.error === 'upgrade_required'){ openPricingModal('career'); return; }
       out.innerHTML = '<div class="dash-text">Could not write the fixes just now. Try again in a moment.</div>';
       console.error('opportunity fixes', data);
       return;
@@ -2032,14 +2088,14 @@ function dashOppWantsLoad(row){
 }
 async function dashOppWantsRun(force){
   var row = OPP_CURRENT; var box = document.getElementById('oppWants'); if(!row || !box) return;
-  if(!isCareerPlan()){ openPricingModal(); return; }
+  if(!isCareerPlan()){ openPricingModal('career'); return; }
   box.innerHTML = oppWantsHtml(row, 'loading');
   try{
     var token = await getAuthTokenIfSignedIn(); if(!token) return;
     var res = await fetch(OPP_WANTS_URL, { method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer ' + token}, body: JSON.stringify({ action: 'wants', opportunityId: row.id }) });
     var data = await res.json().catch(function(){ return {}; });
     if(!res.ok){
-      if(data.error === 'upgrade_required'){ openPricingModal(); box.innerHTML = oppWantsHtml(row, { error: 'Part of the Career plan.' }); return; }
+      if(data.error === 'upgrade_required'){ openPricingModal('career'); box.innerHTML = oppWantsHtml(row, { error: 'Part of the Career plan.' }); return; }
       if(data.error === 'wants_required'){ box.innerHTML = oppWantsHtml(row, null); return; }
       box.innerHTML = oppWantsHtml(row, { error: 'Could not read it just now' + (data.detail ? ': ' + data.detail : '') + '.' }); return;
     }
@@ -2054,7 +2110,7 @@ async function dashOppWantsRun(force){
 async function dashOppDecide(){
   if(!OPP_CURRENT) return;
   var o = OPP_CURRENT;
-  if(!isCareerPlan()){ openPricingModal(); return; }
+  if(!isCareerPlan()){ openPricingModal('career'); return; }
   oppReturnHere();
   hideDashboard();
   ROLE = o.role_title; window.ROLE = o.role_title;
@@ -2197,7 +2253,7 @@ function onbTargetStep(){
     var skills = (L.claims || []).filter(function(c){ return c.claim_type === 'skill'; }).slice(0, 6);
     html += '<div class="onb-learned"><div>From your resume: ' + (bits.length ? bits.join(', ') + ', and ' : '') + L.count + ' item' + (L.count === 1 ? '' : 's') + ' Ezzy can point to a line for.</div>'
       + (skills.length ? '<div class="dash-chips" style="margin-top:10px">' + skills.map(function(c){ return '<span class="dash-chip coral">' + escapeHtml(c.label) + '</span>'; }).join('') + '</div>' : '')
-      + '<div class="dash-muted" style="margin-top:8px">All of it, with the line each came from, is under What Ezzy knows on My Career. Remove anything that is wrong.</div></div>';
+      + '<div class="dash-muted" style="margin-top:8px">All of it, with the line each came from, is under Career Brain on My Career. Remove anything that is wrong.</div></div>';
   } else if(L && L.failed){
     html += '<div class="onb-learned">Ezzy could not read that just now. Resume Review on My Career does the same job later.</div>';
   } else if(L){
@@ -2348,18 +2404,20 @@ function renderTargetBlock(p, noTitle){
   else hint = 'Taken from the role you picked. Confirm or change it.';
   return (noTitle ? '' : '<div class="brain-group-title">Your target</div>')
     + '<div class="brain-target">'
-    + '<div class="brain-target-row"><div class="brain-field"><label>Role</label><input id="tgtRole" type="text" placeholder="e.g. Senior Product Manager" value="'+escapeHtml(p.target_role_title||'')+'"/></div></div>'
-    + '<div class="brain-target-row"><div class="brain-field"><label>Level</label>'+selectHtml('tgtLevel', TARGET_LEVELS, p.target_level)+'</div>'
-    + '<div class="brain-field"><label>Work type</label>'+selectHtml('tgtWork', TARGET_WORK, p.target_work_type)+'</div></div>'
-    + '<div class="brain-target-row"><div class="brain-field"><label>Comp min ($)</label><input id="tgtCompMin" type="number" min="0" step="5" placeholder="e.g. 150000" value="'+(comp(p.target_comp_min) ? comp(p.target_comp_min)*1000 : '')+'"/></div>'
-    + '<div class="brain-field"><label>Comp max ($)</label><input id="tgtCompMax" type="number" min="0" step="5" placeholder="e.g. 200000" value="'+(comp(p.target_comp_max) ? comp(p.target_comp_max)*1000 : '')+'"/></div></div>'
-    + '<div class="brain-target-row"><div class="brain-field"><label>Location(s)</label><input id="tgtLoc" type="text" placeholder="e.g. NYC, Remote US" value="'+escapeHtml((p.target_locations||[]).join(', '))+'"/></div>'
-    + '<div class="brain-field"><label>Timeline</label>'+selectHtml('tgtTimeline', TARGET_TIMELINE, p.target_timeline)+'</div></div>'
+    + '<div class="brain-target-row"><div class="brain-field"><label for="tgtRole">Role</label><input id="tgtRole" type="text" placeholder="e.g. Senior Product Manager" value="'+escapeHtml(p.target_role_title||'')+'"/></div></div>'
+    + '<div class="brain-target-row"><div class="brain-field"><label for="tgtLoc">Location (optional)</label><input id="tgtLoc" type="text" placeholder="e.g. NYC, Remote US" value="'+escapeHtml((p.target_locations||[]).join(', '))+'"/></div></div>'
+    + '<details class="target-options"><summary>More preferences (optional)</summary>'
+    + '<div class="brain-target-row"><div class="brain-field"><label for="tgtLevel">Level</label>'+selectHtml('tgtLevel', TARGET_LEVELS, p.target_level)+'</div>'
+    + '<div class="brain-field"><label for="tgtWork">Work type</label>'+selectHtml('tgtWork', TARGET_WORK, p.target_work_type)+'</div></div>'
+    + '<div class="brain-target-row"><div class="brain-field"><label for="tgtCompMin">Comp min ($)</label><input id="tgtCompMin" type="number" min="0" step="5" placeholder="e.g. 150000" value="'+(comp(p.target_comp_min) ? comp(p.target_comp_min)*1000 : '')+'"/></div>'
+    + '<div class="brain-field"><label for="tgtCompMax">Comp max ($)</label><input id="tgtCompMax" type="number" min="0" step="5" placeholder="e.g. 200000" value="'+(comp(p.target_comp_max) ? comp(p.target_comp_max)*1000 : '')+'"/></div></div>'
+    + '<div class="brain-target-row"><div class="brain-field"><label for="tgtTimeline">Timeline</label>'+selectHtml('tgtTimeline', TARGET_TIMELINE, p.target_timeline)+'</div></div>'
     + '<div class="brain-group-title">What you want from the next one</div>'
-    + '<div class="brain-target-row"><div class="brain-field"><label>What pulls you in</label><input id="wantPull" type="text" maxlength="240" placeholder="e.g. developer tools, climate, something I would use myself" value="'+escapeHtml(w.pull||'')+'"/></div></div>'
-    + '<div class="brain-target-row"><div class="brain-field"><label>What leaves you cold</label><input id="wantCold" type="text" maxlength="240" placeholder="e.g. medical supply, ad tech, anything I could not explain to a friend" value="'+escapeHtml(w.cold||'')+'"/></div></div>'
-    + '<div class="brain-target-row"><div class="brain-field"><label>Non-negotiables</label><input id="wantMusts" type="text" maxlength="240" placeholder="e.g. remote, equity, a manager I would learn from" value="'+escapeHtml(w.musts||'')+'"/></div></div>'
-    + '<div class="brain-target-row"><div class="brain-field"><label>This move is for</label><input id="wantFor" type="text" maxlength="240" placeholder="e.g. a title bump, a mission I can pitch, more pace" value="'+escapeHtml(w.optimizing||'')+'"/></div></div>'
+    + '<div class="brain-target-row"><div class="brain-field"><label for="wantPull">What pulls you in</label><input id="wantPull" type="text" maxlength="240" placeholder="e.g. developer tools, climate, something I would use myself" value="'+escapeHtml(w.pull||'')+'"/></div></div>'
+    + '<div class="brain-target-row"><div class="brain-field"><label for="wantCold">What leaves you cold</label><input id="wantCold" type="text" maxlength="240" placeholder="e.g. medical supply, ad tech, anything I could not explain to a friend" value="'+escapeHtml(w.cold||'')+'"/></div></div>'
+    + '<div class="brain-target-row"><div class="brain-field"><label for="wantMusts">Non-negotiables</label><input id="wantMusts" type="text" maxlength="240" placeholder="e.g. remote, equity, a manager I would learn from" value="'+escapeHtml(w.musts||'')+'"/></div></div>'
+    + '<div class="brain-target-row"><div class="brain-field"><label for="wantFor">This move is for</label><input id="wantFor" type="text" maxlength="240" placeholder="e.g. a title bump, a mission I can pitch, more pace" value="'+escapeHtml(w.optimizing||'')+'"/></div></div>'
+    + '</details>'
     + '<div class="brain-target-foot"><div class="brain-target-hint" id="tgtHint">'+hint+'</div><button class="brain-save" id="tgtSave" onclick="saveTarget()">Save</button></div>'
     + '</div>';
 }
@@ -2391,11 +2449,23 @@ async function saveTarget(){
   };
   var wv = function(id){ var el = document.getElementById(id); return el ? el.value.trim().slice(0,240) : ''; };
   var wants = { pull: wv('wantPull'), cold: wv('wantCold'), musts: wv('wantMusts'), optimizing: wv('wantFor') };
-  if(wants.pull || wants.cold || wants.musts || wants.optimizing || (BRAIN_PROFILE && BRAIN_PROFILE.wants)){ row.wants = wants; row.wants_updated_at = new Date().toISOString(); }
+  // Directions and quiz answers share this JSON column with the editable fields.
+  // Omit it entirely for unrelated edits. Merge only changed preferences.
+  const prior = DASH_PROFILE?.wants || {};
+  const edits = Object.entries(wants).filter(([key,value])=>value!==String(prior[key] || '').trim());
   btn.disabled = true; hint.textContent = 'Saving...';
-  var res = await window.supabaseClient.from('career_profile').upsert(row, {onConflict:'user_id'});
-  btn.disabled = false;
-  if(res.error){ hint.textContent = 'Could not save. Try again.'; return; }
+  try{
+    const profiles = window.supabaseClient.from('career_profile');
+    if(edits.length){
+      const current = await profiles.select('wants').eq('user_id',session.user.id).maybeSingle();
+      if(current.error) throw current.error;
+      row.wants = Object.assign({}, current.data?.wants || prior, Object.fromEntries(edits));
+      row.wants_updated_at = row.updated_at;
+    }
+    const res = await window.supabaseClient.from('career_profile').upsert(row,{onConflict:'user_id'});
+    if(res.error) throw res.error;
+  }catch(e){ hint.textContent = 'Could not save. Try again.'; return; }
+  finally{ btn.disabled = false; }
   BRAIN_PROFILE = Object.assign({}, BRAIN_PROFILE||{}, row);
   hint.textContent = 'Saved. Confirmed by you.';
   if(ONB && DASH_ON){ onbFinish({}); return; }
@@ -2442,6 +2512,7 @@ function claimStatusLabel(c){
 async function runGapAnalysis(resumeText, jdText){
   var token = await getAuthTokenIfSignedIn();
   if(!token) return;
+  const finishReview = window.EzzyFace?.review();
   try{
     var res = await fetch(GAP_ANALYSIS_URL, {
       method:'POST',
@@ -2452,6 +2523,7 @@ async function runGapAnalysis(resumeText, jdText){
     var data = await res.json();
     if(data.gaps && data.gaps.length) appendGapAnalysis(data.gaps);
   }catch(e){ console.error('Gap analysis error:', e); }
+  finally{ finishReview?.(); }
 }
 
 function gapBoxHtml(gaps){
@@ -2485,15 +2557,41 @@ async function fetchGapsForJd(uid, jdText){
 }
 
 // Pricing / checkout
-function openPricingModal(){
-  var dropdown = document.getElementById('authUserDropdown');
-  if(dropdown) dropdown.classList.remove('active');
+function openPricingModal(context){
+  const dropdown = document.getElementById('authUserDropdown');
+  if(dropdown?.classList.contains('active')){
+    dropdown.classList.remove('active');
+    document.getElementById('authUserBtn')?.focus();
+  }
+  const dialog = document.getElementById('pricingOverlay');
+  const cards = dialog.querySelector('.pricing-cards');
+  const resume = cards.querySelector('[data-plan="resume_review"]');
+  const career = cards.querySelector('[data-plan="career"]');
+  const member = isCareerPlan();
+  const hasCredit = window._plan?.resume_review_credits > 0;
+  const resumeFirst = !member && !hasCredit && (context==='resume' ||
+    (!context && !DASH_ON && currentModeKey()==='resume'));
+  // Move the element so keyboard and reading order follow the recommendation.
+  cards.prepend(resumeFirst ? resume : career);
+  dialog.querySelector('#pricingTitle').textContent = member ? 'Your Career membership' :
+    resumeFirst ? 'Get a full resume review' : 'Choose your plan';
+  dialog.querySelector('#pricingIntro').textContent = member ? 'Full resume reviews are already included.' :
+    hasCredit ? 'You have a resume review available on your account.' :
+    resumeFirst ? 'Pay once for one review or choose ongoing coaching.' :
+    'Get ongoing coaching or start with a single resume review.';
+  const careerButton = career.querySelector('button');
+  careerButton.disabled = member;
+  careerButton.textContent = member ? 'Current plan' : 'Start monthly membership';
+  const reviewButton = resume.querySelector('button');
+  reviewButton.disabled = member || hasCredit;
+  reviewButton.textContent = member ? 'Included in Career' : hasCredit ? 'Review available' : 'Buy one review';
   document.getElementById('pricingError').textContent = '';
-  document.getElementById('pricingOverlay').classList.add('active');
+  if(!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
 }
 
 function closePricingModal(){
-  document.getElementById('pricingOverlay').classList.remove('active');
+  document.getElementById('pricingOverlay').close();
 }
 
 async function startCheckout(plan){

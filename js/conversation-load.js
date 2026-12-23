@@ -100,7 +100,7 @@ function addMsgWithoutSave(role, text){
     node.className = 'msg-bot-row';
     var av = document.createElement('div');
     av.className = 'msg-bot-avatar';
-    av.textContent = 'E';
+    av.setAttribute('aria-hidden','true');
     var bub = document.createElement('div');
     bub.className = 'msg-bot';
     if(text){ try{ bub.innerHTML = safeMarkdown(text); }catch(e){ bub.textContent = text; } externalizeLinks(bub); }

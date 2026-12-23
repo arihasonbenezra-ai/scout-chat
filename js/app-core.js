@@ -3,7 +3,21 @@
 // No sanitizer loaded -> throw, and every caller falls back to plain text.
 function safeMarkdown(text){
   if(!window.DOMPurify || !DOMPurify.sanitize) throw new Error('sanitizer missing');
-  return DOMPurify.sanitize(marked.parse(text));
+  const html = DOMPurify.sanitize(marked.parse(text));
+  if(!html.includes('<table')) return html;
+  // Scorecards are shared by the live chat and saved transcripts. Copy column
+  // names as text for the narrow layout while retaining the desktop table.
+  const template=document.createElement('template');
+  template.innerHTML=html;
+  for(const table of template.content.querySelectorAll('table')){
+    const names=Array.from(table.querySelectorAll('thead th'),th=>th.textContent.trim());
+    if(names.length!==4 || names[0]!=='Dimension' || names[1]!=='Score') continue;
+    table.classList.add('score-table');
+    for(const row of table.querySelectorAll('tbody tr')){
+      Array.from(row.cells).forEach((cell,i)=>{cell.dataset.heading=names[i] || '';});
+    }
+  }
+  return template.innerHTML;
 }
 
 var PROXY_URL='/api/chat';
@@ -149,7 +163,6 @@ var otherInput=document.getElementById('otherInput');
 var modalOverlay=document.getElementById('modalOverlay');
 var mainEl=document.getElementById('main');
 
-var AVATAR_HTML='<svg viewBox="0 0 32 32" width="22" height="22" xmlns="http://www.w3.org/2000/svg"><circle cx="16" cy="16" r="14" fill="#FCEAE6"/><text x="16" y="22" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="700" fill="#000">E</text></svg>';
 
 function scrollMain(){mainEl.scrollTop=mainEl.scrollHeight;}
 
@@ -250,6 +263,7 @@ function pickRole(role){
 function showPrepPicker(){
   msgEl.innerHTML='';
   convoHistory=[];
+  modePillLabel.textContent='Interview Prep';
   addMsg('bot','Great. What kind of prep?');
   setTimeout(function(){
     var div = document.createElement('div');
@@ -294,6 +308,7 @@ function pickPracticeType(modeId, modeTitle){
 
 async function startMode(modeId,modeTitle){
   if(window._isRestoring) return;
+  setInputAreaVisible(true);
   if(window.resetConversationTracking) window.resetConversationTracking();
   TRAINER_MODE=modeId;
   window.TRAINER_MODE=modeId;
@@ -475,7 +490,7 @@ function addMsg(role,text){
     node.className='msg-bot-row';
     var av=document.createElement('div');
     av.className='msg-bot-avatar';
-    av.textContent='E';
+    av.setAttribute('aria-hidden','true');
     var bub=document.createElement('div');
     bub.className='msg-bot';
     if(text){try{bub.innerHTML=safeMarkdown(text);}catch(e){bub.textContent=text;} externalizeLinks(bub);}
@@ -799,15 +814,15 @@ function showUpgradeGateMessage(errorCode, detail){
     var modeLabel = FREE_MODE_LABEL[detail && detail.mode] || 'This mode';
     addMsg('bot',modeLabel+' is part of the Career plan. It unlocks in-depth interview prep, full resume reviews against the job you want, roles matched to you, and a recruiter to talk any opportunity through with.');
   } else if(errorCode === 'free_prep_limit_reached'){
-    addMsg('bot','You\'ve used your free practice session. Sign up for in-depth, unlimited interview prep - Practice, STAR, and Mock Interview - plus a full resume review with gap analysis against the job you want.');
+    addMsg('bot','You’ve reached the free Practice Q&A limit. Career includes ongoing practice, STAR coaching and mock interviews.');
   } else if(errorCode === 'free_resume_limit_reached'){
-    addMsg('bot','You\'ve used your free resume review. Sign up for an in-depth breakdown and gap analysis against the job you want - specific rewrites grounded in your resume, not just general pointers.');
+    addMsg('bot','You’ve used your free resume review. Get one full review for $9.99 or choose Career for ongoing help.');
   } else if(errorCode === 'research_requires_job_search'){
     addMsg('bot','Company Research is part of the Career plan. Upgrade to unlock it.');
   } else {
     addMsg('bot','Upgrade to unlock this.');
   }
-  openPricingModal();
+  openPricingModal(errorCode==='free_resume_limit_reached' ? 'resume' : 'career');
 }
 
 async function callClaudeWithSearch(messages,cb){
@@ -928,6 +943,7 @@ function streamBotReply(messages,afterDone){
     // an empty reply to afterDone - callers push it into convoHistory, and
     // an empty assistant turn makes every later send fail too.
     if(!fullText) return;
+    window.EzzyFace?.reply(fullText,MODE);
     speakFlush(spokenInterview(fullText));
     if(afterDone)afterDone(fullText);
     maybeOfferLearned();
@@ -1079,6 +1095,13 @@ function appendDownloadButton(){
   newBtn.textContent='Start a new review';
   newBtn.onclick=startNewResumeReview;
   msgEl.appendChild(newBtn);
+  if(!isCareerPlan() && !(planActive() && window._plan.plan==='job_search') && !(window._plan?.resume_review_credits>0)){
+    const upgrade = msgEl.querySelector('.review-upgrade') || document.createElement('button');
+    upgrade.className='new-review-btn review-upgrade';
+    upgrade.textContent='See full review options · $9.99 one time';
+    upgrade.onclick=()=>openPricingModal('resume');
+    msgEl.appendChild(upgrade);
+  }
   mountDiscovery();
 
   scrollMain();
@@ -1176,12 +1199,27 @@ async function archiveCompletedPrepSession(){
     var r = await window.supabaseClient.from('conversations').update({ archived_at: new Date().toISOString() }).eq('id', id);
     if(r.error){ console.error('[set-complete] archive failed', r.error); return; }
   }catch(e){ console.error('[set-complete]', e); return; }
+  if(window._currentConversationId!==id) return;
   window._currentConversationId = null;
   window._prepMeta = { restart_count: 0, answer_count: 0 };
   refreshStartOverRow();
   inputEl.disabled = true;
-  inputEl.placeholder = 'Set complete. Use the restart icon for a new one.';
-  addMsgWithoutSave('bot', '_Set complete and saved to Past sessions. Use the \u21bb icon next to your role to start a new set._');
+  setInputAreaVisible(false);
+  addMsgWithoutSave('bot', '_Set complete. Your scorecard is saved in Sessions._');
+  const actions = document.createElement('div');
+  actions.className='dash-actions prep-complete';
+  const review=document.createElement('button');
+  review.className='dash-btn';
+  review.textContent='Review answers';
+  const mode=TRAINER_MODE;
+  review.onclick=()=>dashShowSession(id,SESSION_MODE_LABELS[mode] || 'Interview');
+  const again=document.createElement('button');
+  again.className='dash-btn primary';
+  again.textContent=mode==='mock'?'Start another mock':'Start another set';
+  again.onclick=()=>startNewPrepSession();
+  actions.append(review,again);
+  msgEl.appendChild(actions);
+  scrollMain();
   // This set was prep for a real role: point back at its record.
   if(typeof OPP_RETURN !== 'undefined' && OPP_RETURN){
     var ob = document.createElement('button');

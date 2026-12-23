@@ -1,0 +1,17 @@
+.ezzy-face .eyes path,.ezzy-face .mouth{stroke:#000;stroke-linejoin:round;stroke-linecap:round}
+.ezzy-face .mouth{stroke-width:1.65}
+.ezzy-face .features{transform-origin:16px 16px}
+.ezzy-face[data-expression="curious"] .features{transform:rotate(7deg)}
+.ezzy-face[data-expression="encouraging"] .mouth{stroke-width:1.4}
+.ezzy-face .confetti{opacity:0}
+.ezzy-face[data-expression="celebrating"] .confetti{opacity:1}
+@media(prefers-reduced-motion:no-preference){
+  .ezzy-face .features{transition:transform .23s ease}
+  .ezzy-face .mouth{transition:stroke-width .23s ease}
+  .ezzy-face.can-blink .eyes{transform-box:fill-box;transform-origin:center;animation:ezzy-blink 5.7s infinite}
+  .ezzy-face[data-expression="listening"] .gaze{animation:ezzy-gaze 3.8s ease-in-out infinite}
+  .ezzy-face[data-expression="celebrating"] .confetti{animation:ezzy-spark 1.6s ease-out both}
+  @keyframes ezzy-blink{0%,94%,98%,100%{transform:scaleY(1)}96%{transform:scaleY(.12)}}
+  @keyframes ezzy-gaze{0%,100%{transform:translate(0,0)}35%{transform:translate(.55px,.3px)}75%{transform:translate(-.45px,0)}}
+  @keyframes ezzy-spark{0%{opacity:0;transform:translateY(2px)}25%{opacity:1;transform:translateY(-.5px)}100%{opacity:0;transform:translateY(3px)}}
+}

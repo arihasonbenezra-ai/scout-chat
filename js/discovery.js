@@ -36,11 +36,13 @@ function mountDiscovery() {
     return input;
   }
   function reset(title) {
+    delete box.dataset.busy;
     box.replaceChildren();
     add('strong',title);
   }
   function start() {
     revision++;
+    window.EzzyFace?.react(null);
     quote = '';
     turns = [];
     reset('What’s missing from your resume?');
@@ -63,6 +65,7 @@ function mountDiscovery() {
   async function ask(nextTurns, finish=false) {
     const request = ++revision;
     reset(quote ? 'Reviewing this example…' : 'Looking for a detail worth exploring…');
+    box.dataset.busy = 'true';
     button('Cancel',start);
     try {
       const auth = await session();
@@ -95,6 +98,7 @@ function mountDiscovery() {
   function question(result) {
     reset('Question ' + (turns.length+1) + ' of up to 3');
     add('blockquote',quote);
+    window.EzzyFace?.react('curious');
     add('p',result.question);
     const answer = field(result.question,600);
     answer.placeholder = 'Describe what happened in your own words.';
@@ -116,6 +120,7 @@ function mountDiscovery() {
   }
   function review(result) {
     reset('Check your new bullet');
+    window.EzzyFace?.react('surprised');
     add('blockquote',quote);
     for (const text of result.answers) add('p',text);
     add('small',result.verbatim ? 'Use your own words above to shape a bullet of up to 400 characters.' : 'Edit the draft to reflect exactly what you did.');
@@ -135,6 +140,8 @@ function mountDiscovery() {
           evidence:[{source:'user',quote:text,date:new Date().toISOString().slice(0,10)}]
         });
         if (error && error.code!=='23505') throw error;
+        if (!box.isConnected) return;
+        if (!error) window.EzzyFace?.react('delighted');
         reset(error ? 'Already in My Career' : 'Saved to My Career');
         add('p',text);
         copyButton(()=>text);

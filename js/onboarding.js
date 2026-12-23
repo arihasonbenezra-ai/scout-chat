@@ -60,6 +60,7 @@ async function handleOnboardingSubmit(e){
     if(result.error) throw result.error;
     
     hideOnboarding();
+    openRequestedPlan();
     // Update header display with new name
     document.getElementById('authUserInitial').textContent = name.charAt(0).toUpperCase();
     document.getElementById('authUserName').textContent = name;
