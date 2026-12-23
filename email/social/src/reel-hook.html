@@ -1,34 +1,7 @@
-<!doctype html><html><head><meta charset="utf-8"><style>
-/* Hook-first mock reel. ?v=A|B|C picks the opening; the body is shared.
-   Rule: the hook is fully visible on frame 0 (it is also the cover image). */
-html,body{margin:0;padding:0}
-body{width:1080px;height:1920px;background:#F5EAE3;font-family:-apple-system,BlinkMacSystemFont,"Inter","Helvetica Neue",Arial,sans-serif;color:#111;overflow:hidden;position:relative}
-.sc{position:absolute;left:96px;right:96px;text-align:center;opacity:0}
-.hook{top:470px}
-.hk{font-size:104px;font-weight:850;letter-spacing:-.04em;line-height:1.02}
-.hk em{font-style:normal;color:#E8705F}
-.h{font-size:80px;font-weight:800;letter-spacing:-.035em;line-height:1.05}
-.s{font-size:42px;line-height:1.35;color:#333;margin-top:26px}
-.url{font-size:56px;font-weight:700;color:#E8705F;letter-spacing:-.01em;margin-top:40px}
-.pill{display:inline-block;margin-top:34px;background:#111;color:#fff;border-radius:999px;padding:22px 44px;font-size:38px;font-weight:700}
-#face{position:absolute;left:50%;top:470px;width:420px;height:420px;margin-left:-210px;transform-origin:50% 50%;opacity:0}
-.brand{position:absolute;left:84px;top:84px;display:flex;align-items:center;gap:18px;font-size:40px;font-weight:700;opacity:0}
-.brand svg{width:64px;height:64px}
-.bub{margin-top:80px;display:flex;align-items:flex-end;gap:18px;text-align:left}
-.bub .b{font-size:50px;line-height:1.3;padding:34px 42px;border-radius:44px;max-width:800px}
-.bub.ez .b{background:#F26B5E;color:#111;border-bottom-left-radius:12px}
-.bub.you{justify-content:flex-end}
-.bub.you .b{background:#fff;color:#333;border-bottom-right-radius:12px}
-.bub svg{width:80px;height:80px;flex:none}
-.hl{background:linear-gradient(transparent 62%,rgba(242,107,94,.45) 62%);background-repeat:no-repeat;background-size:0% 100%}
-.flag{margin-top:30px;font-size:40px;font-weight:700;color:#E8705F;opacity:0}
-.strike{position:relative;display:inline-block}
-.strike i{position:absolute;left:-6%;top:52%;height:12px;background:#E8705F;border-radius:6px;width:0}
-.card{margin:56px auto 0;background:#fff;border-radius:40px;padding:44px 48px;text-align:left;max-width:800px;opacity:0}
-.card .k{font-size:28px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#E8705F}
-.card .v{font-size:46px;font-weight:700;line-height:1.25;margin-top:14px;letter-spacing:-.015em}
-.lower{top:1000px}
-</style></head><body>
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Ezzy · Reel</title>
+<link rel="stylesheet" href="reel.css"></head><body>
 <div class="brand" id="brand"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#F26B5E"/><circle cx="11" cy="14" r="1.8" fill="#111"/><circle cx="21" cy="15" r="1.8" fill="#111"/><path d="M 12.5 21 Q 16 23.8 19.5 21" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round"/></svg><span>Ezzy.</span></div>
 <svg id="face" viewBox="0 0 32 32">
   <circle cx="16" cy="16" r="14" fill="#F26B5E"/>
@@ -37,22 +10,22 @@ body{width:1080px;height:1920px;background:#F5EAE3;font-family:-apple-system,Bli
 </svg>
 
 <!-- hooks -->
-<div class="sc hook" id="hA"><div class="hk">This answer gets people <em>rejected.</em></div>
+<div class="sc hook" id="hA"><div class="hk">What’s missing from <em>this answer?</em></div>
   <div class="bub you"><div class="b">&ldquo;We <span class="hl" id="hlA">kind of improved the whole process</span>.&rdquo;</div></div>
-  <div class="flag" id="flagA">Vague. What did you do?</div></div>
-<div class="sc hook" id="hB"><div class="hk">The follow-up that sinks <em>a lot of candidates.</em></div>
-  <div class="bub ez" id="bubB"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#F26B5E"/><circle cx="11" cy="14" r="1.8" fill="#111"/><circle cx="21" cy="15" r="1.8" fill="#111"/><path d="M 12.5 21.5 L 19.5 21.5" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round"/></svg><div class="b">What did <b>you</b> do, specifically?</div></div></div>
-<div class="sc hook" id="hC"><div class="hk">Stop saying <em>&ldquo;we&rdquo;</em> in your interviews.</div>
+  <div class="flag" id="flagA">Which part did you lead?</div></div>
+<div class="sc hook" id="hB"><div class="hk">One follow-up <em>worth practicing.</em></div>
+  <div class="bub ez" id="bubB"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#F26B5E"/><circle cx="11" cy="14" r="1.8" fill="#111"/><circle cx="21" cy="15" r="1.8" fill="#111"/><path d="M 12.5 21 Q 16 23.8 19.5 21" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round"/></svg><div class="b">Which part did <b>you</b> lead?</div></div></div>
+<div class="sc hook" id="hC"><div class="hk">Where’s the <em>“I”</em> in your “we”?</div>
   <div class="bub you"><div class="b">&ldquo;<span class="strike"><span>We</span><i id="stC"></i></span> kind of improved the whole process.&rdquo;</div></div></div>
 
 <!-- shared body -->
-<div class="sc hook" id="b1"><div class="h">Vague answers don&rsquo;t land.</div><div class="s">Hiring managers want what <b>you</b> did, and what changed.</div></div>
-<div class="sc lower" id="b2"><div class="h">Ezzy runs your mock interview like a real one.</div></div>
-<div class="sc lower" id="b3"><div class="h">It catches the vague answer.</div>
-  <div class="bub ez" id="bub3" style="margin-top:56px"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#F26B5E"/><circle cx="11" cy="14" r="1.8" fill="#111"/><circle cx="21" cy="15" r="1.8" fill="#111"/><path d="M 12.5 21.5 L 19.5 21.5" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round"/></svg><div class="b">What did <b>you</b> do, specifically?</div></div></div>
-<div class="sc lower" id="b4"><div class="h">Then one thing to fix.</div>
-  <div class="card" id="card"><div class="k">Change one thing</div><div class="v">You said you &ldquo;improved the whole process.&rdquo; Name the step you owned and what it saved.</div></div></div>
-<div class="sc lower" id="b5"><div class="h">Practice before it counts.</div><div class="url">meetezzy.com</div><div><span class="pill">Try it free</span></div></div>
+<div class="sc hook" id="b1"><div class="h">Give your role a little more room.</div><div class="s">What did <b>you</b> do? What changed?</div></div>
+<div class="sc lower" id="b2"><div class="h">Rehearse your interview with Ezzy.</div></div>
+<div class="sc lower" id="b3"><div class="h">Ezzy asks for a little more detail.</div>
+  <div class="bub ez" id="bub3" style="margin-top:56px"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#F26B5E"/><circle cx="11" cy="14" r="1.8" fill="#111"/><circle cx="21" cy="15" r="1.8" fill="#111"/><path d="M 12.5 21 Q 16 23.8 19.5 21" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round"/></svg><div class="b">Which part did <b>you</b> lead?</div></div></div>
+<div class="sc lower" id="b4"><div class="h">One thing to try next.</div>
+  <div class="card" id="card"><div class="k">Coaching tip</div><div class="v">You said you &ldquo;improved the whole process.&rdquo; Name the step you owned and what it saved.</div></div></div>
+<div class="sc lower" id="b5"><div class="h">Practice before it counts.</div><div class="url">meetezzy.com</div><div><span class="pill">Get started free</span></div></div>
 <script>
 var V=(location.search.match(/v=([ABC])/)||[,'A'])[1];
 // voice timing (s), measured from the take: hook length, the quote/sub cue inside the hook, body line starts
@@ -77,13 +50,15 @@ function seek(t){
   f.style.opacity=rev; f.style.transform='translateY('+(Math.sin(t*1.6)*8)+'px) scale('+(0.6+0.4*rev)+')';
   document.getElementById('brand').style.opacity=ease((t-b2)/0.6);
   var blink=1; [b2+1.6,b4+0.8,b5+1.2,TOTAL-0.9].forEach(function(b){ var d=t-b; if(d>=0&&d<0.18) blink=Math.abs(d-0.09)/0.09; });
-  var sk=Math.min(ease((t-b3)/0.4),1-ease((t-b4)/0.5));
-  var open=Math.max(0.08,blink*(1-0.45*sk));
+  var listening=Math.min(ease((t-b3)/0.4),1-ease((t-b4)/0.5));
+  var open=Math.max(0.08,blink);
+  for (const eye of document.querySelectorAll('#eyes circle')) eye.setAttribute('r',1.8+0.52*listening);
   document.getElementById('eyes').setAttribute('transform','translate(0 '+(14.5*(1-open))+') scale(1 '+open+')');
-  var big=ease((t-b5)/1.0), cy=lerp(23.8,21.4,sk)+1.8*big, dx=0.9*big, my=lerp(21,21.4,sk);
+  var big=ease((t-b5)/1.0), cy=lerp(23.8,23.6,listening)+1.8*big, dx=0.9*big, my=lerp(21,21.4,listening);
   document.getElementById('mouth').setAttribute('d','M '+(12.5-dx)+' '+my+' Q 16 '+cy+' '+(19.5+dx)+' '+my);
   var bi=ease((t-b3-0.5)/0.5), bub=document.getElementById('bub3'); bub.style.opacity=bi; bub.style.transform='translateY('+(30*(1-bi))+'px)';
   var ci=ease((t-b4-0.6)/0.5), card=document.getElementById('card'); card.style.opacity=ci; card.style.transform='translateY('+(30*(1-ci))+'px)';
 }
 window.seek=seek; window.TOTAL=TOTAL; seek(0);
-</script></body></html>
+</script>
+<script src="preview.js"></script></body></html>

@@ -1,74 +1,51 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Make an Ezzy post</title>
-<style>
-body{margin:0;background:#F7F6F3;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;color:#111;padding:18px 16px 40px}
-h1{font-size:22px;margin:6px 0 4px} p{color:#555;font-size:15px;line-height:1.5;margin:0 0 16px}
-label{display:block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#777;margin:14px 0 6px}
-input,textarea{width:100%;box-sizing:border-box;border:1px solid #D5D2CB;border-radius:12px;padding:12px 14px;font-size:16px;font-family:inherit;background:#fff;color:#111;outline:none}
-input:focus,textarea:focus{border-color:#F26B5E} textarea{min-height:84px;resize:vertical}
-.row{display:flex;gap:10px} .row>div{flex:1}
-button{margin-top:18px;width:100%;height:50px;border:none;border-radius:999px;background:#111;color:#fff;font-size:17px;font-weight:700;font-family:inherit}
-.out{margin-top:18px} .out img{width:100%;height:auto;border-radius:14px;display:block;box-shadow:0 10px 30px rgba(0,0,0,.12)}
-.hint{font-size:14px;color:#777;margin-top:10px;text-align:center}
-.sw{display:flex;gap:8px;margin-top:8px} .sw button{margin:0;height:38px;font-size:14px;flex:1;background:#fff;color:#111;border:1px solid #D5D2CB} .sw button.on{background:#111;color:#fff;border-color:#111}
-canvas{display:none}
-</style></head><body>
-<h1>Make an Ezzy post</h1>
-<p>Type, tap Render, then long-press the picture and Save to Photos. Feed size, 1080 by 1350.</p>
-<div class="row"><div><label>Small line on top</label><input id="eb" value="" maxlength="40" placeholder="Poster layout only"></div></div>
-<label>Headline</label><textarea id="h1">Ezzy.</textarea>
-<label>Body</label><textarea id="sub">Your career coach. Built by recruiters and hiring managers.</textarea>
-<div class="row"><div><label>Button text</label><input id="pill" value="" maxlength="24" placeholder="Leave empty for none"></div><div><label>Colour</label><div class="sw"><button class="on" data-c="blush" onclick="setC(this)">Blush</button><button data-c="coral" onclick="setC(this)">Coral</button></div></div></div>
-<label>Layout</label><div class="sw l"><button class="on" data-l="lockup" onclick="setL(this)">Lockup, face left</button><button data-l="poster" onclick="setL(this)">Poster, face top</button></div>
-<button onclick="render()">Render</button>
-<div class="out"><img id="out" alt=""></div><div class="hint" id="hint"></div>
-<canvas id="c" width="1080" height="1350"></canvas>
-<script>
-var COLOR='blush', LAYOUT='lockup';
-function setL(b){ LAYOUT=b.getAttribute('data-l'); document.querySelectorAll('.sw.l button').forEach(function(x){ x.classList.toggle('on', x===b); }); }
-function setC(b){ COLOR=b.getAttribute('data-c'); document.querySelectorAll('.sw button').forEach(function(x){ x.classList.toggle('on', x===b); }); }
-var THEMES={ blush:{bg:'#F5EAE3',ink:'#111111',face:'#F26B5E',faceInk:'#111111',pillBg:'#111111',pillInk:'#ffffff',logo:'#F26B5E',logoInk:'#111111',url:'#E8705F'},
-  coral:{bg:'#F26B5E',ink:'#111111',face:'#FFF4F2',faceInk:'#111111',pillBg:'#111111',pillInk:'#ffffff',logo:'#FFF4F2',logoInk:'#111111',url:'#111111'} };
-function face(ctx,cx,cy,r,fill,ink){ ctx.fillStyle=fill; ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fill();
-  var s=r/14; ctx.fillStyle=ink; ctx.beginPath(); ctx.arc(cx-5*s,cy-2*s,1.8*s,0,Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(cx+5*s,cy-1*s,1.8*s,0,Math.PI*2); ctx.fill();
-  ctx.strokeStyle=ink; ctx.lineWidth=1.8*s; ctx.lineCap='round'; ctx.beginPath(); ctx.moveTo(cx-3.5*s,cy+5*s); ctx.quadraticCurveTo(cx,cy+7.8*s,cx+3.5*s,cy+5*s); ctx.stroke(); }
-function wrap(ctx,text,x,y,maxW,lh){ var words=text.split(/\s+/), line='', yy=y; for(var i=0;i<words.length;i++){ var t=line?line+' '+words[i]:words[i]; if(ctx.measureText(t).width>maxW&&line){ ctx.fillText(line,x,yy); line=words[i]; yy+=lh; } else line=t; } if(line){ ctx.fillText(line,x,yy); yy+=lh; } return yy; }
-function font(w,px){ return w+' '+px+'px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif'; }
-function lines(ctx,text,maxW){ var out=[], line=''; text.split(/\s+/).forEach(function(w){ var t=line?line+' '+w:w; if(ctx.measureText(t).width>maxW&&line){ out.push(line); line=w; } else line=t; }); if(line) out.push(line); return out; }
-// The house lockup: face on the left, wordmark and a line or two on the right, everything centred.
-function renderLockup(T,ctx,W,H,P){
-  var h=document.getElementById('h1').value.trim()||'Ezzy.', sub=document.getElementById('sub').value.trim(), pill=document.getElementById('pill').value.trim();
-  var r=84, gap=56, textX=P+2*r+gap, maxW=W-P-textX;
-  var hSize=h.length<=8?120:(h.length<=22?84:64); ctx.font=font('800',hSize); var hL=lines(ctx,h,maxW), hLH=hSize*1.0;
-  ctx.font=font('400',30); var sL=lines(ctx,sub,maxW), sLH=42;
-  var blockH=hL.length*hLH+(sL.length?14+sL.length*sLH:0)+(pill?22+56:0)+40;
-  var top=(H-blockH)/2;
-  face(ctx,P+r,top+Math.min(blockH,2*r)/2+ (blockH>2*r?0:0),r,T.face,T.faceInk);
-  var y=top+hSize*0.86; ctx.fillStyle=T.ink; ctx.font=font('800',hSize); hL.forEach(function(l,i){ ctx.fillText(l,textX,y+i*hLH); }); y+=hL.length*hLH-hSize*0.86;
-  if(sL.length){ y+=14; ctx.font=font('400',30); ctx.globalAlpha=.9; sL.forEach(function(l,i){ ctx.fillText(l,textX,y+30+i*sLH); }); ctx.globalAlpha=1; y+=sL.length*sLH; }
-  y+=16; ctx.fillStyle=T.url; ctx.font=font('600',26); ctx.fillText('meetezzy.com',textX,y+24); y+=36;
-  if(pill){ y+=22; ctx.font=font('700',26); var pw=ctx.measureText(pill).width+56; ctx.fillStyle=T.pillBg; ctx.beginPath(); ctx.roundRect(textX,y,pw,56,28); ctx.fill(); ctx.fillStyle=T.pillInk; ctx.textBaseline='middle'; ctx.fillText(pill,textX+28,y+28); ctx.textBaseline='alphabetic'; }
-}
-function render(){
-  var T=THEMES[COLOR], c=document.getElementById('c'), ctx=c.getContext('2d'), W=1080, H=1350, P=84;
-  ctx.fillStyle=T.bg; ctx.fillRect(0,0,W,H);
-  if(LAYOUT==='lockup'){ renderLockup(T,ctx,W,H,P); var img0=document.getElementById('out'); img0.src=c.toDataURL('image/png'); document.getElementById('hint').textContent='Long-press the picture, then Save to Photos.'; return; }
-  face(ctx,P+32,88+32,28,T.logo,T.logoInk); ctx.fillStyle=T.ink; ctx.font='700 40px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif'; ctx.textBaseline='middle'; ctx.fillText('Ezzy.',P+82,88+32);
-  face(ctx,W/2,470,210,T.face,T.faceInk);
-  ctx.textBaseline='alphabetic';
-  var eb=document.getElementById('eb').value.trim().toUpperCase(), h=document.getElementById('h1').value.trim(), sub=document.getElementById('sub').value.trim(), pill=document.getElementById('pill').value.trim();
-  // headline block sits above the footer; measure up from the bottom
-  ctx.font='400 34px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif';
-  var subLines=[]; (function(){ var words=sub.split(/\s+/), line=''; words.forEach(function(w){ var t=line?line+' '+w:w; if(ctx.measureText(t).width>W-2*P-120&&line){ subLines.push(line); line=w; } else line=t; }); if(line) subLines.push(line); })();
-  var hSize=h.length>26?88:104; ctx.font='800 '+hSize+'px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif';
-  var hLines=[]; (function(){ var words=h.split(/\s+/), line=''; words.forEach(function(w){ var t=line?line+' '+w:w; if(ctx.measureText(t).width>W-2*P&&line){ hLines.push(line); line=w; } else line=t; }); if(line) hLines.push(line); })();
-  var footY=H-P-26, subLH=46, hLH=hSize*0.98;
-  var subTop=footY-70-subLines.length*subLH; var hTop=subTop-28-(hLines.length-1)*hLH; var ebY=hTop-hSize*0.9-18;
-  ctx.fillStyle=T.ink; ctx.globalAlpha=.75; ctx.font='700 22px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif'; ctx.fillText(eb.split('').join(String.fromCharCode(8202)),P,ebY); ctx.globalAlpha=1;
-  ctx.font='800 '+hSize+'px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif'; hLines.forEach(function(l,i){ ctx.fillText(l,P,hTop+i*hLH); });
-  ctx.globalAlpha=.88; ctx.font='400 34px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif'; subLines.forEach(function(l,i){ ctx.fillText(l,P,subTop+i*subLH+34); }); ctx.globalAlpha=1;
-  ctx.fillStyle=T.url; ctx.font='600 26px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif'; ctx.fillText('meetezzy.com',P,footY+8); ctx.fillStyle=T.ink;
-  if(pill){ ctx.font='700 26px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif'; var pw=ctx.measureText(pill).width+56, px=W-P-pw, py=footY-30; ctx.fillStyle=T.pillBg; ctx.beginPath(); ctx.roundRect(px,py,pw,60,30); ctx.fill(); ctx.fillStyle=T.pillInk; ctx.textBaseline='middle'; ctx.fillText(pill,px+28,py+30); ctx.textBaseline='alphabetic'; }
-  var img=document.getElementById('out'); img.src=c.toDataURL('image/png'); document.getElementById('hint').textContent='Long-press the picture, then Save to Photos.';
-}
-render();
-</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Post editor · Ezzy</title>
+  <link rel="stylesheet" href="studio.css">
+</head>
+<body>
+  <header><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"></svg>Ezzy.</a>
+    <a href="index.html">← All templates</a></header>
+  <main class="editor">
+    <section>
+      <h1>Make a post</h1>
+      <label>Template<select id="post"></select></label>
+      <div class="row">
+        <label>Format<select id="format">
+          <option value="1350">Feed · 4:5</option><option value="1920">Story · 9:16</option><option value="1080">Square · 1:1</option>
+        </select></label>
+        <label>Layout<select id="layout">
+          <option value="poster">Portrait</option><option value="lockup">Face on left</option>
+          <option value="brain">Career Brain</option><option value="rewrite">Before &amp; after</option><option value="chat">Conversation</option>
+        </select></label>
+      </div>
+      <div class="row">
+        <label>Expression<select id="expression"></select></label>
+        <label>Background<select id="color">
+          <option value="paper">Warm white</option><option value="blush">Blush</option><option value="coral">Coral</option>
+        </select></label>
+      </div>
+      <label>Section label<input id="label" maxlength="40" placeholder="Optional"></label>
+      <label>Headline<textarea id="headline" rows="2"></textarea></label>
+      <label id="extra"><span id="prompt"></span><textarea id="before" rows="2"></textarea></label>
+      <label><span id="detail"></span><textarea id="body" rows="3"></textarea></label>
+      <label>Button text<input id="button" maxlength="30" placeholder="Optional"></label>
+    </section>
+    <section class="preview" aria-label="Post preview">
+      <canvas id="c" hidden width="1080" height="1350"></canvas>
+      <img id="out" alt="Your post preview">
+      <p id="error" role="alert"></p>
+      <div class="actions"><span id="size"></span><a class="button" id="download" aria-disabled="true">Download PNG ↓</a></div>
+      <p>On mobile, press and hold the preview to save it.</p>
+    </section>
+  </main>
+  <script src="../../js/face.js"></script>
+  <script src="posts.js"></script>
+  <script src="draw.js"></script>
+  <script src="editor.js"></script>
+</body>
+</html>

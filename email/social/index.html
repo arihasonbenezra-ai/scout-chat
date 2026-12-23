@@ -1,10 +1,63 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Ezzy social templates</title>
-<style>body{margin:0;background:#F7F6F3;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;color:#111;padding:20px 16px 40px} h1{font-size:22px;margin:8px 0 4px} p{color:#555;font-size:15px;margin:0 0 18px;line-height:1.5} .g{display:grid;gap:18px;max-width:560px} img{width:100%;height:auto;border-radius:14px;display:block} figcaption{font-size:13px;color:#777;margin-top:6px}</style></head><body>
-<h1>Ezzy, Instagram templates</h1><p>Feed size, 1080 by 1350. Long-press an image and choose Save to Photos. To write your own: <a href="/email/social/make.html" style="color:#C2493C;font-weight:600">Make a post</a>.</p>
-<figure style="margin:0 0 18px"><video src="/email/social/ezzy-intro-voiced.mp4" controls playsinline style="width:100%;border-radius:14px;display:block;background:#F5EAE3"></video><figcaption style="font-size:13px;color:#777;margin-top:6px">Intro reel, 1080 by 1920, narrated by Cera (ElevenLabs), with a lo-fi beat composed for it mixed under her voice. <a href="/email/social/ezzy-intro-voice-only.mp4" download>Voice only, no music</a>. <a href="/email/social/ezzy-intro-voiced.mp4" download style="color:#C2493C">Download the voiced one</a> or <a href="/email/social/ezzy-intro.mp4" download style="color:#C2493C">the silent one</a> for your own music.</figcaption></figure>
-<div class="g">
-<figure style="margin:0"><img src="/email/social/ig-meet-ezzy.png" alt="Meet Ezzy"><figcaption>Meet Ezzy</figcaption></figure>
-<figure style="margin:0"><img src="/email/social/ig-no-guess.png" alt="Nothing it says is a guess"><figcaption>Nothing it says is a guess</figcaption></figure>
-<figure style="margin:0"><img src="/email/social/ig-blank.png" alt="Blank template"><figcaption>Blank, for typing over in Instagram or Canva</figcaption></figure>
-<figure style="margin:0"><img src="/email/social/ig-first-look.png" alt="Come try Ezzy before anyone else"><figcaption>Come try Ezzy before anyone else</figcaption></figure>
-</div></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Social templates · Ezzy</title>
+  <link rel="stylesheet" href="studio.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"></svg>Ezzy.</a>
+    <a href="make.html">Post editor ↗</a>
+  </header>
+  <main>
+    <div class="intro">
+      <div>
+        <h1>Social templates</h1>
+        <p>Choose a post to edit or save a feed image at 1080 × 1350.</p>
+        <p><a href="Ezzy-social-posts.zip" download>Download all 24 PNGs ↓</a> · Feed, square and Story</p>
+      </div>
+      <a class="button" href="make.html?post=blank">Start from scratch ↗</a>
+    </div>
+    <section class="grid" aria-label="Feed posts"></section>
+    <section class="reels">
+      <h2>Reel previews</h2>
+      <a href="src/reel.html?preview">Meet Ezzy</a>
+      <a href="src/reel-mock.html?preview">Interview tip</a>
+      <a href="src/reel-mock-b.html?preview">Interview example</a>
+      <a href="src/reel-hook.html?v=A&amp;preview">Opening A</a>
+      <a href="src/reel-hook.html?v=B&amp;preview">Opening B</a>
+      <a href="src/reel-hook.html?v=C&amp;preview">Opening C</a>
+      <p>Silent previews. Tap to pause or resume.</p>
+    </section>
+    <details>
+      <summary>Original intro videos · previous branding</summary>
+      <video src="ezzy-intro-voiced.mp4" controls playsinline preload="none"></video>
+      <a href="ezzy-intro-voiced.mp4" download>Voice and music</a> ·
+      <a href="ezzy-intro-voice-only.mp4" download>Voice only</a> ·
+      <a href="ezzy-intro.mp4" download>Silent</a>
+    </details>
+  </main>
+  <template id="post">
+    <figure><a><img width="1080" alt=""></a><figcaption><a></a><a download>PNG ↓</a></figcaption></figure>
+  </template>
+  <script src="../../js/face.js"></script>
+  <script src="posts.js"></script>
+  <script>
+    EzzyArt.paint(document.querySelector('.brand svg'),'default');
+    for (const [slug,post] of Object.entries(posts)) {
+      const figure = document.querySelector('#post').content.cloneNode(true);
+      const [preview,edit,save] = figure.querySelectorAll('a');
+      const img = figure.querySelector('img');
+      preview.href = edit.href = 'make.html?post='+slug;
+      edit.textContent = post.title;
+      save.href = img.src = 'ig-'+slug+'.png';
+      save.setAttribute('aria-label','Download '+post.title+' PNG');
+      img.alt = [post.title,post.headline,post.before,post.body,post.button].filter(Boolean).join(' ');
+      document.querySelector('.grid').append(figure);
+    }
+  </script>
+</body>
+</html>

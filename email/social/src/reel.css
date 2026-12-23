@@ -1,0 +1,35 @@
+@font-face {
+  font-family:Geist;
+  src:url("../fonts/Geist-Variable.woff2") format("woff2");
+  font-weight:100 900;
+}
+html,body {margin:0;padding:0}
+body {width:1080px;height:1920px;background:#fdfcfb;font-family:Geist,"Helvetica Neue",Arial,sans-serif;color:#252422;overflow:hidden;position:relative}
+#face {position:absolute;left:50%;top:440px;width:420px;height:420px;margin-left:-210px;transform-origin:50% 50%}
+.brand {position:absolute;left:84px;right:84px;top:255px;display:flex;align-items:center;gap:14px;font-size:48px;font-weight:600;letter-spacing:-.055em;opacity:0;padding-bottom:30px;border-bottom:2px solid #e9e6e2}
+.brand svg {width:64px;height:64px}
+.sc,.line {position:absolute;left:96px;right:96px;top:950px;text-align:center;opacity:0}
+.hook {top:470px}
+.big,.h,.hk {font-weight:550;letter-spacing:-.045em;line-height:1.06;text-wrap:balance}
+.big {font-size:150px}
+.h {font-size:78px}
+.hk {font-size:100px}
+.hk em {font-style:normal;color:#a23e36}
+.s {font-size:42px;line-height:1.32;color:#65615c;margin-top:26px;text-wrap:balance}
+.url {font-size:52px;font-weight:500;letter-spacing:-.025em;margin-top:40px}
+.pill {display:inline-block;margin-top:34px;background:#252422;color:white;border-radius:16px;padding:22px 44px;font-size:38px;font-weight:500}
+.bub {margin-top:56px;display:flex;align-items:flex-end;gap:18px;text-align:left}
+.bub .b {font-size:46px;line-height:1.29;letter-spacing:-.02em;padding:32px 40px;border-radius:24px;max-width:720px}
+.bub.ez .b {background:#fbf0ec;border-bottom-left-radius:6px}
+.bub.you {justify-content:flex-end}
+.bub.you .b {background:white;border:2px solid #dedbd8;border-bottom-right-radius:6px}
+.bub svg {width:84px;height:84px;flex:none}
+.hl,.vague {background:linear-gradient(transparent 66%,#f9cdc7 66%);background-repeat:no-repeat;background-size:0% 100%}
+.flag {margin-top:30px;font-size:38px;font-weight:500;color:#a23e36;opacity:0}
+.strike {position:relative;display:inline-block}
+.strike i {position:absolute;left:-6%;bottom:-3px;height:5px;background:#f26b5e;width:0}
+.card {margin:48px auto 0;background:#fbf0ec;border-radius:24px;padding:36px 42px;text-align:left;max-width:780px;opacity:0}
+.card .k {font-size:30px;font-weight:500;color:#a23e36}
+.card .v {font-size:46px;font-weight:500;line-height:1.23;margin-top:14px;letter-spacing:-.02em}
+html.preview {background:#252422;overflow:hidden}
+.preview body {position:absolute;left:50%;top:50%;transform-origin:top left;cursor:pointer;user-select:none}
