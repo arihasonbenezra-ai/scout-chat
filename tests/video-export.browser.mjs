@@ -30,7 +30,7 @@ test('Video Studio renders real H.264 MP4s, preserves uploaded speech, and saves
   const profile=mkdtempSync(join(tmpdir(),'ezzy-video-browser-'));
   const browser=spawn(process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',[
     '--headless','--disable-background-networking','--disable-gpu','--remote-debugging-port=0',
-    '--user-data-dir='+profile,'--window-size=1300,1100','about:blank'
+    '--autoplay-policy=no-user-gesture-required','--user-data-dir='+profile,'--window-size=1300,1100','about:blank'
   ],{stdio:'ignore'});
   let socket;
   try{
@@ -104,6 +104,30 @@ test('Video Studio renders real H.264 MP4s, preserves uploaded speech, and saves
       await new Promise(resolve=>setTimeout(resolve,100));
       if(d.getElementById('videoNarration').hidden || !d.getElementById('videoNarration').src.startsWith('blob:'))
         throw Error('Saved narration was not restored');
+
+      const narration=d.getElementById('videoNarration'),result=d.getElementById('videoResult'),final=d.getElementById('finalVideo');
+      narration.muted=result.muted=final.muted=true;
+      result.src=w.URL.createObjectURL(narrated);result.hidden=false;
+      await narration.play();
+      await result.play();
+      await new Promise(resolve=>setTimeout(resolve,50));
+      if(!narration.paused)throw Error('Narration overlaps the exported video');
+      d.getElementById('videoPlay').click();
+      await new Promise(resolve=>setTimeout(resolve,50));
+      if(!result.paused || narration.paused)throw Error('Preview overlaps the exported video');
+      d.getElementById('videoScenes').querySelector('textarea').dispatchEvent(new Event('input'));
+      await new Promise(resolve=>setTimeout(resolve,30));
+      if(!narration.paused || !result.paused)throw Error('Hidden media keeps playing after an edit');
+      result.src=w.URL.createObjectURL(narrated);result.hidden=false;await result.play();
+      d.querySelector('[data-panel="library"]').click();
+      await new Promise(resolve=>setTimeout(resolve,30));
+      if(!result.paused)throw Error('Video keeps playing after leaving the Video tab');
+      final.src=w.URL.createObjectURL(narrated);final.hidden=false;
+      d.getElementById('confirmPost').showModal();
+      await final.play();
+      d.getElementById('confirmPost').close();
+      await new Promise(resolve=>setTimeout(resolve,30));
+      if(!final.paused)throw Error('Dialog video keeps playing after closing');
       const data=async blob=>{
         const bytes=new Uint8Array(await blob.arrayBuffer());let text='';
         for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));

@@ -49,3 +49,9 @@ The generated MP4 uploads directly to the private Supabase bucket using an authe
 Migration `0037_instagram_reels.sql` adds `media_type`, `container_id`, `processing_started_at` and the `processing` state. Image jobs retain their existing path. Reel jobs create one Meta REELS container, persist it, and poll it on subsequent minute ticks. Only FINISHED containers are submitted for publication. Uncertain publication results require review. Processing times out after thirty minutes. Published/canceled queue media is removed when possible.
 
 Publish now for a Reel means queueing it for the next worker run. Scheduled Reels enter processing at the selected time, so final publication follows Meta processing and may take a few minutes. The dialog and queue show that asynchronous state. The preparatory compatibility check used an unpublished silent test container and never submitted a publish request.
+
+## Narration consistency and playback
+
+English narration requests set `language_code=en` and v3 stability to 1. New takes carry `english-stable-v1` metadata. Previously generated audio is preserved, with an older-settings notice when restored. Existing audio must be regenerated to use the new parameters.
+
+Only one audio/video element can play at a time in Social Studio. Preview, exported MP4, review dialog and queued media share that rule. Editing the scenes clears and pauses the previous export. Switching tabs and closing the review dialog stop their media. Narration is also downloadable independently for inspection.

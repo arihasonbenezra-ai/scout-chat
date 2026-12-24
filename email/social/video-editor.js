@@ -1,6 +1,8 @@
 import {videoTemplates,cleanScenes} from './video-templates.js?v=aa02c0af';
 import {drawVideoFrame,timeline,renderMp4} from './video-render.js?v=2cd1ede3';
 
+import {installVideoPlayback} from './video-playback.js?v=6e438883';
+
 const $=id=>document.getElementById(id);
 const clone=value=>structuredClone(value);
 const message=text=>{$('videoMessage').textContent=text};
@@ -21,6 +23,7 @@ function currentTiming(){return timeline(scenes,voice?.key===spokenKey()?voice:n
 function stop(){
   playing=false;cancelAnimationFrame(frame);$('videoNarration').pause();$('videoPlay').textContent='Play preview';
 }
+const playback=installVideoPlayback(document,{stopPreview:stop});
 function paint(){
   if(busy)return;
   try{
@@ -32,14 +35,17 @@ function paint(){
   }catch(error){message(error.message)}
 }
 function invalidate(){
-  version++;dirty=true;stop();rendered=null;$('videoReview').disabled=true;
+  version++;dirty=true;playback.pauseAll();rendered=null;
+  $('videoResult').removeAttribute('src');$('videoResult').load();
+  if(outputUrl){URL.revokeObjectURL(outputUrl);outputUrl=null}$('videoReview').disabled=true;
   $('videoDownload').hidden=$('videoResult').hidden=true;
   if(voice && voice.key!==spokenKey())clearVoice();
   position=0;paint();
 }
 function clearVoice(){
   voice=null;if(voiceUrl)URL.revokeObjectURL(voiceUrl);voiceUrl=null;
-  $('videoNarration').removeAttribute('src');$('videoNarration').hidden=$('videoClearVoice').hidden=true;
+  $('videoNarration').removeAttribute('src');$('videoNarration').hidden=$('videoClearVoice').hidden=$('videoDownloadNarration').hidden=true;
+  $('videoDownloadNarration').removeAttribute('href');
   $('voiceStatus').textContent='No narration. Preview and export work silently.';
 }
 async function decode(bytes){
@@ -50,12 +56,16 @@ async function decode(bytes){
 async function attachVoice(record){
   const audioBuffer=await decode(record.bytes);
   if(audioBuffer.duration>60)throw Error('Use narration under sixty seconds.');
-  voice={...record,duration:Math.max(record.duration,audioBuffer.duration),audioBuffer};
+  voice={...record,source:record.source || (typeof record.type==='string'?'upload':'elevenlabs'),duration:Math.max(record.duration,audioBuffer.duration),audioBuffer};
   if(voiceUrl)URL.revokeObjectURL(voiceUrl);
   voiceUrl=URL.createObjectURL(new Blob([record.bytes],{type:record.type || 'audio/mpeg'}));
   $('videoNarration').src=voiceUrl;
-  $('videoNarration').hidden=$('videoClearVoice').hidden=false;
-  $('voiceStatus').textContent='Narration loaded. Listen and preview before exporting.';
+  $('videoNarration').hidden=$('videoClearVoice').hidden=$('videoDownloadNarration').hidden=false;
+  $('videoDownloadNarration').href=voiceUrl;
+  $('videoDownloadNarration').download=record.type?.includes('wav')?'ezzy-narration.wav':record.type?.includes('mp4')?'ezzy-narration.m4a':'ezzy-narration.mp3';
+  $('voiceStatus').textContent=voice.source==='elevenlabs' && voice.settingsVersion!=='english-stable-v1'?
+    'This saved take uses older narration settings. Generate a fresh take to apply the English voice settings.':
+    'Narration loaded. Listen and preview before exporting.';
 }
 function field(scene,key,label,max,tag='textarea'){
   const wrapper=node('label',label);
@@ -98,7 +108,8 @@ $('videoAdd').onclick=()=>{
   sceneEditor();invalidate();
 };
 $('videoPlay').onclick=async()=>{
-  if(playing){stop();return}
+  if(playing){playback.pauseAll();return}
+  playback.pauseAll();
   let timing;try{timing=currentTiming()}catch(error){message(error.message);return}
   if(position>=timing.duration)position=0;
   playing=true;started=performance.now()-position*1000;$('videoPlay').textContent='Pause preview';
@@ -113,7 +124,7 @@ $('videoPlay').onclick=async()=>{
   frame=requestAnimationFrame(tick);
 };
 $('videoSeek').oninput=()=>{stop();position=Number($('videoSeek').value);paint()};
-new MutationObserver(()=>{if($('video').hidden)stop()}).observe($('video'),{attributes:true,attributeFilter:['hidden']});
+new MutationObserver(()=>{if($('video').hidden)playback.pauseAll()}).observe($('video'),{attributes:true,attributeFilter:['hidden']});
 $('videoVoice').onchange=()=>{if(voice){stop();clearVoice();invalidate();message('Voice changed. Generate narration to hear the selected voice.')}};
 $('videoClearVoice').onclick=()=>{stop();clearVoice();invalidate()};
 $('videoAudio').onchange=async()=>{
@@ -146,13 +157,13 @@ $('videoLoadVoices').onclick=async()=>{
 $('videoGenerateVoice').onclick=async()=>{
   if(!$('videoVoice').value)return message('Select an ElevenLabs voice first.');
   const button=$('videoGenerateVoice'),key=spokenKey(),selectedVoice=$('videoVoice').value;
-  button.disabled=$('videoVoice').disabled=true;button.textContent='Generating narration…';stop();
+  button.disabled=$('videoVoice').disabled=true;button.textContent='Generating narration…';playback.pauseAll();
   try{
     cleanScenes(scenes);
     const result=await call('videoVoiceover',{voiceId:selectedVoice,lines:scenes.map(s=>s.spoken)});
     if(key!==spokenKey())throw Error('The scenes changed during generation. Restore the spoken script before using this take.');
     const bytes=Uint8Array.from(atob(result.audio),c=>c.charCodeAt(0)).buffer;
-    await attachVoice({bytes,key:spokenKey(),cues:result.cues,duration:result.duration});
+    await attachVoice({bytes,key:spokenKey(),cues:result.cues,duration:result.duration,source:'elevenlabs',settingsVersion:result.settingsVersion,voiceId:result.voiceId});
     invalidate();$('voiceStatus').textContent='Narration ready. Listen and preview before exporting.';
   }catch(error){message(error.message)}
   finally{button.disabled=$('videoVoice').disabled=false;button.textContent='Generate narration'}
@@ -160,7 +171,7 @@ $('videoGenerateVoice').onclick=async()=>{
 $('videoExport').onclick=async()=>{
   if(busy)return;
   let timing;try{cleanScenes(scenes);timing=currentTiming()}catch(error){message(error.message);return}
-  stop();busy=true;
+  playback.pauseAll();busy=true;
   const source=clone(scenes),audioBuffer=voice?.audioBuffer,revision=version;
   renderController=new AbortController();
   $('videoStopExport').hidden=$('videoProgress').hidden=false;
@@ -192,6 +203,7 @@ $('videoExport').onclick=async()=>{
 $('videoStopExport').onclick=()=>renderController?.abort();
 $('videoReview').onclick=()=>{
   if(!rendered)return;
+  playback.pauseAll();
   $('videoReview').disabled=true;
   document.dispatchEvent(new CustomEvent('ezzy-video-ready',{detail:{
     blob:rendered,caption:$('videoCaption').value,complete:()=>{$('videoReview').disabled=!rendered}
@@ -253,7 +265,7 @@ $('videoSave').onclick=async()=>{
     cleanScenes(scenes);
     if(saved.some(d=>d.name===name) && !confirm('Replace this saved video draft?'))return;
     await drafts('save',{name,scenes:clone(scenes),caption:$('videoCaption').value,voiceId:$('videoVoice').value,
-      voice:voice?{bytes:voice.bytes,key:voice.key,cues:voice.cues,duration:voice.duration,type:voice.type}:null});
+      voice:voice?{source:voice.source,settingsVersion:voice.settingsVersion,voiceId:voice.voiceId,bytes:voice.bytes,key:voice.key,cues:voice.cues,duration:voice.duration,type:voice.type}:null});
     await menu();selectedTemplate='draft:'+saved.findIndex(item=>item.name===name);$('videoTemplate').value=selectedTemplate;$('videoDelete').hidden=false;dirty=false;
     message('Video draft and narration saved in this browser.');
   }catch(error){message(error.message)}

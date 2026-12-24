@@ -39,3 +39,26 @@ test('voice configuration keeps credentials server-side and validates speech inp
   assert.equal((await send({op:'videoVoiceover',lines:['one','two'],voiceId:'../escape'})).code,400);
   assert.equal(fetch.mock.callCount(),1);
 });
+
+test('English Eliza narration explicitly fixes the language and stable delivery settings',async t=>{
+  const original={...process.env};t.after(()=>process.env=original);
+  process.env.ELEVENLABS_API_KEY='private-key';
+  const lines=['Hello Ezzy.','Try a question.'],text=lines.join('\n\n');
+  let request;
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    request={url,body:JSON.parse(options.body)};
+    return Response.json({audio_base64:'dGVzdA==',alignment:{
+      characters:[...text],
+      character_start_times_seconds:[...text].map((_,i)=>i*.1),
+      character_end_times_seconds:[...text].map((_,i)=>(i+1)*.1)
+    }});
+  });
+  const res={status(code){this.code=code;return this},json(data){this.data=data}};
+  await videoVoice({op:'videoVoiceover',lines,voiceId:'ut2XM2wJyIZLTtW6lFzZ'},res);
+  assert.equal(res.code,200);
+  assert.match(request.url,/ut2XM2wJyIZLTtW6lFzZ/);
+  assert.equal(request.body.language_code,'en');
+  assert.equal(request.body.voice_settings.stability,1);
+  assert.equal(request.body.model_id,'eleven_v3');
+  assert.equal(res.data.settingsVersion,'english-stable-v1');
+});

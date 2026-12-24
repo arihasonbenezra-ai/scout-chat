@@ -38,8 +38,8 @@ export default async function videoVoice(body,res) {
     const trimmed=lines.map(line=>line.trim());
     const response=await fetch(base+'/v1/text-to-speech/'+voiceId+'/with-timestamps?output_format=mp3_44100_128',{
       method:'POST',headers:{'xi-api-key':key,'Content-Type':'application/json'},signal:AbortSignal.timeout(45000),
-      body:JSON.stringify({text:trimmed.join('\n\n'),model_id:'eleven_v3',
-        voice_settings:{stability:0.5,similarity_boost:0.8,use_speaker_boost:true}})
+      body:JSON.stringify({text:trimmed.join('\n\n'),model_id:'eleven_v3',language_code:'en',
+        voice_settings:{stability:1,similarity_boost:0.8,use_speaker_boost:true}})
     });
     if(!response.ok){
       const error=await response.json().catch(()=>({}));
@@ -50,7 +50,7 @@ export default async function videoVoice(body,res) {
     const data=await response.json();
     const timing=sceneTiming(trimmed,data.alignment || data.normalized_alignment);
     if(typeof data.audio_base64!=='string' || data.audio_base64.length>1800000) throw Error('The generated audio was too large. Shorten the script.');
-    return res.status(200).json({audio:data.audio_base64,...timing});
+    return res.status(200).json({audio:data.audio_base64,settingsVersion:'english-stable-v1',voiceId,...timing});
   }catch(error){
     return res.status(502).json({error:/^ElevenLabs|^The narration|^Keep the narration|^The generated/.test(error.message)?error.message:'Voice generation timed out. Check ElevenLabs history before generating again.'});
   }
