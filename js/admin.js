@@ -4,7 +4,8 @@
   const routes = new Map([
     ['/admin/access', ['access','Access management']],
     ['/admin/design', ['design','Design system']],
-    ['/email/invite.html', ['email','Email templates']],
+    ['/admin/email', ['studio','Email Studio']],
+    ['/email/invite.html', ['email','Walkthrough invitation']],
     ['/email/social/make.html', ['social','Social studio']],
     ['/email/social/index.html', ['templates','Social templates']]
   ]);

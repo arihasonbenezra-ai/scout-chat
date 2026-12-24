@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Email Studio</title>
+<link rel="stylesheet" href="/js/design.css">
+<style>
+@font-face{font-family:Geist;src:url('/email/social/fonts/Geist-Variable.woff2') format('woff2');font-weight:100 900;font-display:swap}
+body{background:var(--surface);font:14px/1.5 var(--font-sans);color:var(--ink);margin:0}
+main{width:min(1120px,94%);margin:30px auto 60px}
+h1{font-size:clamp(32px,4vw,46px);letter-spacing:-.055em;font-weight:550;margin:0}
+h1 span{color:var(--coral)}
+h2{font-size:18px;letter-spacing:-.035em;margin:0;font-weight:550}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.between{justify-content:space-between}
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:start;gap:24px;margin-top:20px}
+section{background:white;border-radius:16px;border:1px solid var(--border);padding:22px;box-shadow:var(--shadow);min-width:0}
+label,summary{font-weight:500;display:block;margin-top:14px}
+button,select,textarea,input{font:inherit;color:inherit;border-radius:8px;border:1px solid #dcd8d3;background:white;padding:10px 12px;box-sizing:border-box}
+input,textarea,select{width:100%;display:block;margin-top:5px;font-weight:400}
+textarea{resize:vertical}
+button,select,summary{cursor:pointer}
+button{font-weight:500}
+button:hover{background:var(--surface)}
+.primary{background:var(--ink);color:white;border-color:var(--ink)}
+.primary:hover{background:var(--muted)}
+button:disabled{opacity:.55;cursor:wait}
+details{background:var(--blush);border-radius:10px;padding:14px;margin-top:14px}
+summary{display:list-item;margin:0;color:var(--link)}
+details textarea{margin:10px 0}
+small,.hint{color:var(--muted);font-size:13px}
+a{color:var(--link)}
+#preview{position:sticky;top:12px}
+#subjectLine{overflow-wrap:anywhere;border-block:1px solid var(--line);padding:14px 0;margin:16px 0 0;font-weight:500;white-space:pre-wrap}
+#status{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:white;box-shadow:var(--shadow);border-radius:10px;padding:12px 18px;width:max-content;max-width:90%;z-index:2}
+#status:empty{display:none}
+#saveRow{border-top:1px solid var(--line);margin-top:20px;padding-top:16px}
+#delete{color:var(--link)}
+#library{width:min(265px,100%);margin:0}
+@media(max-width:800px){.grid{grid-template-columns:100%}section{padding:16px}input,textarea,select{font-size:16px}#preview{position:static}main{margin-top:14px}}
+</style>
+</head>
+<body>
+<main>
+<header class="row">
+<h1>Email Studio<span>.</span></h1>
+<div class="row">
+<button id="blank">+ From scratch</button>
+<button id="ai" class="primary">Draft with AI</button>
+<select id="library" aria-label="Choose a template"></select>
+</div>
+</header>
+<div class="grid">
+<section>
+<div class="row between"><h2 id="title">One-off email</h2><button id="delete" hidden>Delete template</button></div>
+<details id="generator">
+<summary>Draft with AI</summary>
+<textarea id="prompt" rows="4" maxlength="2000" aria-label="Describe your email" placeholder="Invite 10 recruiters to beta test Ezzy and share honest feedback. Include a link if you want a button."></textarea>
+<button class="primary" id="generate">Generate draft</button>
+</details>
+<label>Subject<input id="subject" placeholder="What’s this about?"></label>
+<label>Headline <small>Optional</small><input id="headline" placeholder="A short opening line"></label>
+<label>First name <small>Optional · left out of saved templates</small><input id="first" autocomplete="off" placeholder="Defaults to there"></label>
+<label>Message<textarea id="body" rows="9" placeholder="Hi [FIRST NAME],"></textarea></label>
+<small>Use [FIRST NAME] to personalize the message or subject.</small>
+<label>Illustration<select id="art"><option value="none">None</option><option value="encouraging">Encouraging Ezzy</option><option value="coral">Coral Ezzy</option></select></label>
+<label>Button text <small>Optional</small><input id="button" placeholder="Try Ezzy"></label>
+<label>Button link<input type="url" id="link" placeholder="https://app.meetezzy.com"></label>
+<div id="saveRow">
+<button id="save">Save as template</button>
+<p class="hint">Templates stay in this browser. One-off drafts are discarded when you leave.</p>
+<a href="/email/invite.html" target="_top">Open the original walkthrough invitation →</a>
+</div>
+</section>
+<section id="preview">
+<div class="row between">
+<h2>Live preview</h2>
+<div class="row"><button id="copySubject">Copy subject</button><button id="copyEmail" class="primary">Copy email</button></div>
+</div>
+<div id="subjectLine"></div>
+<div id="email"></div>
+<div class="hint">Paste the subject and email separately into Gmail.</div>
+</section>
+</div>
+<div role="status" id="status"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const fields = ['subject','headline','body','art','button','link'];
+const storageKey = 'ezzy_admin_email_templates_v1';
+const starters = [
+  ['Walkthrough invitation','Would you try Ezzy and give me your honest feedback?','Help shape the future of Ezzy',
+   'I’m Ari, the founder of Ezzy. Could I borrow 30 minutes of your time? I’d love to see how you’d use Ezzy in your job search and hear what you’d change.\n\nBring your resume and a job posting if you have one. If none of the times work, reply with a time that does.',
+   'Pick a 30-minute slot','https://calendar.app.google/UCjN1FW1QhG6Qn869'],
+  ['Welcome to Ezzy','Welcome to Ezzy, [FIRST NAME]','Let’s start with one job',
+   'Bring a job posting that caught your eye. Ask Ezzy which parts of your experience match the role and where your resume could tell a clearer story.',
+   'Meet Ezzy','https://app.meetezzy.com'],
+  ['Personal follow-up','Thanks for trying Ezzy','',
+   'Thanks for taking the time to walk through Ezzy with me. Was there a moment when you expected something different? I’d love to hear about it.'],
+  ['Feature announcement','Try interview practice in Ezzy','Practice your next interview',
+   'Have a role in mind? Bring the job description to Ezzy and practice answering a question out loud. I’d love to know which question made you think twice.',
+   'Open Ezzy','https://app.meetezzy.com'],
+  ['We miss you','How’s the job search going?','Pick up where you left off',
+   'If you’re still looking, send Ezzy a role you’re considering. You can start with one question. What experience should I lead with for this job?',
+   'Return to Ezzy','https://app.meetezzy.com'],
+  ['Feedback request','One quick question about Ezzy','',
+   'What’s one thing you wish Ezzy did better? Just hit reply. A sentence is plenty, and I read every response.'],
+  ['Founder note','A note from Ari','Why I’m building Ezzy',
+   'I started Ezzy because it’s hard to see your own strengths when you’re deep in a job search. I want you to have someone in your corner who can help you spot them.\n\nWhat’s been the hardest part of your search lately?']
+].map(([name,subject,headline,message,button='',link=''])=>({
+  name,subject,headline,button,link,art:'encouraging',body:'Hi [FIRST NAME],\n\n'+message+'\n\nThanks,\nAri'
+}));
+let timer, dirty=false, revision=0, selected='', saved=[];
+function notice(message){
+  clearTimeout(timer);
+  $('status').textContent=message;
+  timer=setTimeout(()=>$('status').textContent='',5000);
+}
+function readSaved(){
+  const data=JSON.parse(localStorage.getItem(storageKey) || '[]');
+  if(!Array.isArray(data) || !data.every(item=>['name',...fields].every(k=>typeof item?.[k]==='string'))) throw Error();
+  return data;
+}
+function menu(){
+  const library=$('library');
+  library.replaceChildren(new Option('Choose a template',''));
+  for(const [label,items] of [['My templates',saved],['Starter templates',starters]]){
+    if(!items.length) continue;
+    const group=document.createElement('optgroup');
+    group.label=label;
+    items.forEach((item,i)=>group.append(new Option(item.name,(items===saved?'saved':'starter')+i)));
+    library.append(group);
+  }
+  library.value=selected;
+  $('delete').hidden=!selected.startsWith('saved');
+}
+function loadDraft(draft={},id=''){
+  selected=id;
+  for(const k of fields) $(k).value=draft[k] || (k==='art'?'none':'');
+  $('first').value='';
+  $('title').textContent=draft.name || 'One-off email';
+  $('generator').open=false;
+  $('prompt').value='';
+  dirty=false;
+  revision++;
+  menu();
+  render();
+}
+function replaceDraft(){
+  return !dirty || confirm('Replace your unsaved draft?');
+}
+$('blank').onclick=()=>{if(replaceDraft()){loadDraft();$('subject').focus()}};
+$('library').onchange=event=>{
+  const id=event.target.value;
+  if(!id || !replaceDraft()){event.target.value=selected;return}
+  const items=id.startsWith('saved')?saved:starters;
+  loadDraft(items[Number(id.replace(/^\D+/,''))],id);
+};
+function persist(items){
+  try {
+    if(JSON.stringify(readSaved())!==JSON.stringify(saved)){
+      notice('Templates changed in another tab. Copy your draft and reload first.');
+      return false;
+    }
+    localStorage.setItem(storageKey,JSON.stringify(items));
+    saved=items;
+    return true;
+  } catch {notice('Unable to save changes in this browser.');return false}
+}
+$('save').onclick=()=>{
+  if(!$('body').value.trim() || !validButton()) return notice('Add a message and check the optional button and HTTPS link.');
+  const name=prompt('Template name',selected.startsWith('saved')?$('title').textContent:$('subject').value)?.trim();
+  if(!name) return;
+  const existing=saved.find(item=>item.name===name);
+  if(existing && !confirm('Replace “'+name+'”?')) return;
+  const item={name};
+  for(const k of fields) item[k]=$(k).value;
+  if(!persist([item,...saved.filter(entry=>entry!==existing)])) return;
+  selected='saved0';
+  $('title').textContent=name;
+  dirty=false;
+  menu();
+  notice('Template saved in this browser.');
+};
+$('delete').onclick=()=>{
+  const index=Number(selected.slice(5));
+  if(!selected.startsWith('saved') || !confirm('Delete this saved template? Your draft will stay open.')) return;
+  if(!persist(saved.filter((_,i)=>i!==index))) return;
+  selected='';
+  dirty=true;
+  $('title').textContent='One-off email';
+  menu();
+};
+$('ai').onclick=()=>{$('generator').open=true;$('prompt').focus()};
+$('generate').onclick=async()=>{
+  const prompt=$('prompt').value.trim();
+  if(!prompt) return notice('Describe the email you want first.');
+  if(!replaceDraft()) return;
+  const run=revision;
+  $('generate').disabled=true;
+  $('generate').textContent='Drafting…';
+  try {
+    const response=await fetch('/api/admin',{
+      method:'POST',headers:{'Content-Type':'application/json','x-admin-session':localStorage.getItem('ezzy_admin_session') || ''},
+      body:JSON.stringify({action:'draftEmail',prompt})
+    });
+    const result=await response.json();
+    if(!response.ok) return notice(result.error || 'Try again.');
+    if(revision!==run) return notice('Your draft changed. Generate again when ready.');
+    loadDraft(result.draft);
+    dirty=true;
+    $('prompt').value=prompt;
+    notice('Draft ready. Review the copy and links before using it.');
+  } catch {notice('Couldn’t generate a draft. Try again.')}
+  finally {$('generate').disabled=false;$('generate').textContent='Generate draft'}
+};
+function personalized(k){
+  return $(k).value.trim().replaceAll('[FIRST NAME]',()=>$('first').value.trim() || 'there');
+}
+function escapeText(text){
+  return text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+}
+function safeLink(){
+  try{
+    const url=new URL($('link').value.trim());
+    if(url.protocol==='https:' && !url.username && !url.password) return url.href;
+  }catch{}
+  return '';
+}
+function validButton(){
+  return personalized('button') ? !!safeLink() : !$('link').value.trim();
+}
+function render(){
+  const headline=personalized('headline'), body=personalized('body');
+  const button=personalized('button'), link=safeLink(), art=$('art').value;
+  const images='https://app.meetezzy.com/email/ezzy-';
+  $('subjectLine').textContent=personalized('subject') || 'Your subject line';
+  let html='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:620px;background:white;color:#252422;font:16px/1.65 Geist,Arial,sans-serif"><tr><td style="padding:32px 6%;overflow-wrap:anywhere">';
+  html+='<a style="font-size:25px;font-weight:600;letter-spacing:-1px;color:#252422;text-decoration:none" href="https://meetezzy.com"><img src="'+images+'coral.png" width="36" height="36" style="vertical-align:middle;margin-right:7px" alt="">Ezzy.</a>';
+  if(headline) html+='<h1 style="font:500 34px/1.15 Geist,Arial,sans-serif;letter-spacing:-1.3px;margin:28px 0 20px">'+escapeText(headline)+'</h1>';
+  if(['coral','encouraging'].includes(art)) html+='<p style="margin:20px 0"><img width="76" src="'+images+art+'.png" alt=""></p>';
+  for(const paragraph of body.split(/\n\n+/)){
+    if(paragraph) html+='<p style="margin:18px 0;color:#514e4b">'+escapeText(paragraph).replaceAll('\n','<br>')+'</p>';
+  }
+  if(button && link) html+='<a style="display:inline-block;padding:12px 20px;background:#252422;color:white;text-decoration:none;border-radius:7px" href="'+escapeText(link)+'">'+escapeText(button)+' →</a>';
+  $('email').innerHTML=html+'</td></tr></table>';
+  return [headline,body,button && link ? button+' → '+link:''].filter(Boolean).join('\n\n');
+}
+for(const key of [...fields,'first','prompt']){
+  $(key).oninput=()=>{revision++;if(key!=='prompt'){dirty=true;render()}};
+}
+$('email').onclick=e=>e.preventDefault();
+function selectCopy(id){
+  const range=document.createRange();
+  range.selectNodeContents($(id));
+  const selection=window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+  notice('Selected for you. Press ⌘C or Ctrl+C to copy.');
+}
+$('copySubject').onclick=async()=>{
+  const subject=personalized('subject');
+  if(!subject) return notice('Enter a subject first.');
+  try{await navigator.clipboard.writeText(subject);notice('Subject copied.')}
+  catch{selectCopy('subjectLine')}
+};
+$('copyEmail').onclick=async()=>{
+  if(!personalized('body')) return notice('Enter a message first.');
+  if(!validButton()) return notice('Add both button text and a valid HTTPS link, or clear both.');
+  const text=render();
+  try{
+    await navigator.clipboard.write([new ClipboardItem({
+      'text/html':new Blob([$('email').innerHTML],{type:'text/html'}),
+      'text/plain':new Blob([text],{type:'text/plain'})
+    })]);
+    notice('Email copied. Paste into Gmail.');
+  }catch{selectCopy('email')}
+};
+try{saved=readSaved()}catch{notice('Saved templates unavailable. You can still write and copy.')}
+loadDraft();
+</script>
+</body>
+</html>

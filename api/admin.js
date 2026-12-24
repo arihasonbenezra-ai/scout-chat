@@ -4,7 +4,10 @@ import { readFile } from 'node:fs/promises';
 import login from './_admin-login.js';
 import grant, { sessionExpiry } from './_admin-grant.js';
 
+import draftEmail from './_draft-email.js';
+
 const pages = new Map([
+  ['studio', 'studio.html'],
   ['design', 'design.html'],
   ['email', 'invite.html'],
   ['social', 'make.html'],
@@ -19,6 +22,7 @@ export default async function handler(req, res) {
   if (action === 'grant') return grant(req, res);
   const expiresAt = sessionExpiry(req.headers?.['x-admin-session']);
   if (!expiresAt) return res.status(401).json({ error: 'Unauthorized' });
+  if (action === 'draftEmail') return draftEmail(req.body.prompt, res);
   if (action === 'session') return res.status(200).json({ ok: true, expiresAt });
   if (action !== 'tool' || !pages.has(tool)) return res.status(400).json({ error: 'Unknown admin tool' });
   try {
