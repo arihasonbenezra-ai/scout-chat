@@ -48,7 +48,7 @@ test('each Social Studio tab displays only its selected section on mobile and de
     if(!/^(email\/social\/[\w./-]+|js\/face.js)$/.test(path) || path.includes('..')){
       res.writeHead(404);res.end();return;
     }
-    res.setHeader('Content-Type',path.endsWith('.css')?'text/css':/\.m?js$/.test(path)?'application/javascript':'font/woff2');
+    res.setHeader('Content-Type',path.endsWith('.png')?'image/png':path.endsWith('.css')?'text/css':/\.m?js$/.test(path)?'application/javascript':'font/woff2');
     res.end(readFileSync(join(root,path)));
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));

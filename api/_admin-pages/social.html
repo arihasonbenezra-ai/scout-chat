@@ -19,14 +19,19 @@
     <div class="intro">
       <div>
         <h1>Social templates</h1>
-        <p>Choose a post to edit or save a feed image at 1080 × 1350.</p>
-        <p><a href="Ezzy-social-posts.zip" download>Download all 24 PNGs ↓</a> · Feed, square and Story</p>
+        <p>Start with a hook and a captured coaching screen. Choose a mobile, web, paired-device or chat close-up layout.</p>
+        <p><a id="downloadBundle" href="Ezzy-social-posts.zip?v=94af6e5c" download>Download the PNG bundle ↓</a> · Feed, square and Story</p>
       </div>
       <a class="button" href="make.html?post=blank">Start from scratch ↗</a>
     </div>
     <section class="grid" aria-label="Feed posts"></section>
     <section class="reels">
-      <h2>Reel previews</h2>
+      <h2>Turn the conversation into a Reel</h2>
+      <p>Use mobile and web screens in your scenes. Keep your narration, or export silently.</p>
+      <a class="button" href="make.html?tab=video">Open Video Studio ↗</a>
+    </section>
+    <details>
+      <summary>Original animation previews</summary>
       <a href="src/reel.html?preview">Meet Ezzy</a>
       <a href="src/reel-mock.html?preview">Interview tip</a>
       <a href="src/reel-mock-b.html?preview">Interview example</a>
@@ -34,7 +39,7 @@
       <a href="src/reel-hook.html?v=B&amp;preview">Opening B</a>
       <a href="src/reel-hook.html?v=C&amp;preview">Opening C</a>
       <p>Silent previews. Tap to pause or resume.</p>
-    </section>
+    </details>
     <details>
       <summary>Original intro videos · previous branding</summary>
       <video src="ezzy-intro-voiced.mp4" controls playsinline preload="none"></video>
@@ -47,16 +52,17 @@
     <figure><a><img width="1080" alt=""></a><figcaption><a></a><a download>PNG ↓</a></figcaption></figure>
   </template>
   <script src="../../js/face.js"></script>
-  <script src="posts.js"></script>
+  <script src="posts.js?v=42587241"></script>
   <script>
     EzzyArt.paint(document.querySelector('.brand svg'),'default');
+    document.getElementById('downloadBundle').textContent='Download all '+Object.keys(posts).length*3+' PNGs ↓';
     for (const [slug,post] of Object.entries(posts)) {
       const figure = document.querySelector('#post').content.cloneNode(true);
       const [preview,edit,save] = figure.querySelectorAll('a');
       const img = figure.querySelector('img');
       preview.href = edit.href = 'make.html?post='+slug;
       edit.textContent = post.title;
-      save.href = img.src = 'ig-'+slug+'.png';
+      save.href = img.src = 'ig-'+slug+'.png?v=94af6e5c';
       save.setAttribute('aria-label','Download '+post.title+' PNG');
       img.alt = [post.title,post.headline,post.before,post.body,post.button].filter(Boolean).join(' ');
       document.querySelector('.grid').append(figure);

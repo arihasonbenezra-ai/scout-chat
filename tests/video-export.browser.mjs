@@ -13,7 +13,14 @@ test('Video Studio renders real H.264 MP4s, preserves uploaded speech, and saves
   const server=createServer((req,res)=>{
     const url=new URL(req.url,'http://localhost');
     if(url.pathname==='/email/social/make.html'){
-      const setup='<script>window.fetch=async()=>Response.json({configured:true,id:"555",username:"test",items:[]});window.confirm=()=>true;window.prompt=()=>"Browser video draft";</script>';
+      const setup=`<script>window.fetch=async(url,options)=>{
+      const body=JSON.parse(options.body);window.lastAdminRequest=body;
+      return Response.json(body.op==="creativeHooks"?{ideas:[
+        {headline:"What did you build?",body:"Show the useful detail.",caption:"Try one concrete example.",layout:"closeup"},
+        {headline:"Name what you owned.",body:"Look at the work behind the bullet.",caption:"Bring a resume bullet.",layout:"mobile"},
+        {headline:"What changed?",body:"Give the result some context.",caption:"Practice a follow-up.",layout:"desktop"}
+      ]}:{configured:true,id:"555",username:"test",items:[]});
+    };window.confirm=()=>true;window.prompt=()=>"Browser video draft";</script>`;
       const html=page.replace('<head>','<head>'+setup);
       res.setHeader('Content-Type','text/html;charset=utf-8');
       res.end('<title>Video test</title><iframe style="border:0;width:1200px;height:950px" srcdoc="'+html.replaceAll('&','&amp;').replaceAll('"','&quot;')+'"></iframe>');
@@ -23,7 +30,7 @@ test('Video Studio renders real H.264 MP4s, preserves uploaded speech, and saves
     if(!/^(email\/social\/[\w./-]+|js\/face.js)$/.test(path) || path.includes('..')){
       res.writeHead(404);res.end();return;
     }
-    res.setHeader('Content-Type',path.endsWith('.css')?'text/css':/\.m?js$/.test(path)?'application/javascript':path.endsWith('.mp3')?'audio/mpeg':'font/woff2');
+    res.setHeader('Content-Type',path.endsWith('.png')?'image/png':path.endsWith('.css')?'text/css':/\.m?js$/.test(path)?'application/javascript':path.endsWith('.mp3')?'audio/mpeg':'font/woff2');
     res.end(readFileSync(join(root,path)));
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -68,13 +75,38 @@ test('Video Studio renders real H.264 MP4s, preserves uploaded speech, and saves
     assert.ok(loaded,'Video editor module did not initialize');
     const result=await evaluate(`(async()=>{
       const w=document.querySelector('iframe').contentWindow,d=w.document,v=w.EzzyVideo;
-      await d.fonts.ready;
+      await d.fonts.ready;await w.ProductVisuals.ready;
       d.querySelector('[data-panel="video"]').click();
       if(d.getElementById('videoVoice').value!=='tnSpp4vdxKPjI9w0GnoV')throw Error('Hope is not the default voice');
       for(const template of v.videoTemplates){
         const timing=v.timeline(template.scenes,null);
         template.scenes.forEach((scene,index)=>v.drawVideoFrame(d.getElementById('videoCanvas'),template.scenes,timing,timing.cues[index]+.4));
       }
+
+
+      d.querySelector('[data-panel="create"]').click();
+      d.getElementById('generateHooks').click();
+      for(let i=0;i<100 && d.querySelectorAll('.hook-idea').length!==3;i++)await new Promise(resolve=>setTimeout(resolve,10));
+      if(d.querySelectorAll('.hook-idea').length!==3)throw Error('Hook choices did not render');
+      if(!w.lastAdminRequest.image?.startsWith('data:image/jpeg;base64,'))throw Error('The selected screenshot was not sent with the hook request');
+      d.querySelector('.hook-idea button').click();
+      if(d.getElementById('headline').value!=='What did you build?' || d.getElementById('caption').value!=='Try one concrete example.')
+        throw Error('Selected hook was not applied to the post');
+      d.querySelector('[data-panel="video"]').click();
+      const imagePosts=w.eval('posts');
+      for(const [slug,post] of Object.entries(imagePosts)){
+        for(const height of [1080,1350,1920]){
+          const canvas=d.createElement('canvas');canvas.width=1080;canvas.height=height;
+          const error=w.drawPost(canvas,{...post,label:post.label || post.title});
+          if(error)throw Error(slug+' failed at '+height+': '+error);
+        }
+      }
+      const customBytes=await (await fetch('/email/social/screens/interview-detail.png')).arrayBuffer();
+      const custom=await w.ProductVisuals.upload(new w.File([customBytes],'my-screen.png',{type:'image/png'}));
+      if(w.ProductVisuals.metadata(custom).illustrative)throw Error('Uploaded screenshot marked as a marketing example');
+      const proof=d.createElement('canvas');proof.width=1080;proof.height=1350;
+      const error=w.drawPost(proof,{layout:'closeup',screen:custom,color:'paper',headline:'A screenshot I chose',body:'',label:''});
+      if(error)throw Error('Uploaded screenshot did not render: '+error);
       const scenes=structuredClone(v.videoTemplates[3].scenes);
       const canvas=d.getElementById('videoCanvas'),timing={cues:[0,2],duration:4};
       const silent=await v.renderMp4(canvas,scenes,timing,null);

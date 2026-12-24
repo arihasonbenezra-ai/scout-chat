@@ -87,7 +87,7 @@ function setup(t) {
 
 test('Instagram admin actions and cron are separate and require authorization',async t=>{
   const {send,log}=setup(t);
-  for(const op of ['status','begin','connect','publish','sync','recommend','caption','disconnect','schedule','schedules','cancelSchedule','scheduledPreview','scheduleCron','videoUpload','videoVoices','videoVoiceover']){
+  for(const op of ['status','begin','connect','publish','sync','recommend','caption','disconnect','schedule','schedules','cancelSchedule','scheduledPreview','scheduleCron','videoUpload','videoVoices','videoVoiceover','creativeHooks']){
     assert.equal((await send(op,{},{})).code,401);
   }
   assert.equal((await send('cron',{},{authorization:'Bearer bad'},'GET')).code,405);

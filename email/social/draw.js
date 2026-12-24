@@ -1,5 +1,6 @@
 // Draw at export resolution. Story artwork stays inside the central 4:5 area.
 function drawPost(canvas, post) {
+  if(window.ProductVisuals?.layouts.includes(post.layout))return drawProductPost(canvas,post);
   const ctx = canvas.getContext('2d');
   const ink = '#252422', coral = '#F26B5E', blush = '#FBF0EC', paper = '#FDFCFB';
   const solid = post.color === 'coral';

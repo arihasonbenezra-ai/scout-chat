@@ -59,3 +59,13 @@ Only one audio/video element can play at a time in Social Studio. Preview, expor
 ## Social text model
 
 Captions, hashtags and performance recommendations use `claude-sonnet-5-5` with a 650-token output limit. Video scene copy is still editable template content. Email Studio has its own separate model configuration. Changing the text model does not generate audio or publish posts.
+
+## Screenshot graphics and hooks
+
+New starter posts use browser captures of the marketing site's illustrative coaching conversations. Four screen sets cover strengths, resume rewrites, job fit and interview follow-ups. Each has mobile, web and detail captures. Eleven starter templates offer close-up, phone, desktop and paired-device compositions across feed, square and Story sizes. Existing saved portrait drafts remain editable. Video scenes support the same screenshots and layouts.
+
+Upload a PNG, JPEG or WebP screenshot in Create or a video scene to use your own product view. Uploads stay in this browser's IndexedDB and are embedded in exported artwork; they are not automatically uploaded to the server. Keep the browser's saved screenshots when restoring drafts that reference them. The starter captures visibly say “Illustrative coaching example.”
+
+“Draft three hooks” sends the selected screenshot thumbnail, description and brief to Sonnet 5.5 only when clicked. It returns three editable headlines, supporting copy and captions. Choosing a hook applies that copy and its layout. Review the example and copy before publishing. This action does not generate narration or publish anything.
+
+To refresh the public marketing captures, run `scripts/capture-social-screens.cjs` with `playwright-core` available and `CHROME_PATH` pointing to Chrome. To rebuild all 33 PNGs and the ZIP, run `scripts/render-social-posts.cjs` with the same browser setup. It checks that every template fits all three formats. Update asset query versions in the protected HTML when replacing scripts, PNGs or the bundle.

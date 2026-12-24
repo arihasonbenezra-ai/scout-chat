@@ -67,32 +67,45 @@ export function drawVideoFrame(canvas,scenes,timing,time,reduced=false){
   const ctx=canvas.getContext('2d');
   if(canvas.width!==1080)canvas.width=1080;
   if(canvas.height!==1920)canvas.height=1920;
-  ctx.fillStyle=palette.paper;ctx.fillRect(0,0,1080,1920);
-  face(ctx,118,250,64,'default',0);
-  font(ctx,48,600);ctx.fillStyle=palette.ink;ctx.textAlign='left';ctx.textBaseline='middle';
-  ctx.fillText('Ezzy.',164,252);
-  ctx.strokeStyle=palette.line;ctx.lineWidth=2;
-  for(const y of [308,1640]){ctx.beginPath();ctx.moveTo(88,y);ctx.lineTo(992,y);ctx.stroke()}
   let index=0;
   timing.cues.forEach((cue,i)=>{if(cue<=time)index=i});
   const scene=scenes[index],elapsed=Math.max(0,time-timing.cues[index]);
+  const dark=scene.color==='ink',foreground=dark?'#fff':palette.ink,muted=dark?'#e3ddd6':palette.muted;
+  ctx.fillStyle=palette[scene.color] || palette.paper;ctx.fillRect(0,0,1080,1920);
+  face(ctx,118,250,64,'default',0);
+  font(ctx,48,600);ctx.fillStyle=foreground;ctx.textAlign='left';ctx.textBaseline='middle';
+  ctx.fillText('Ezzy.',164,252);
+  ctx.strokeStyle=dark?'#57524c':palette.line;ctx.lineWidth=2;
+  for(const y of [308,1640]){ctx.beginPath();ctx.moveTo(88,y);ctx.lineTo(992,y);ctx.stroke()}
   ctx.save();
   ctx.globalAlpha=reduced || index===0?1:ease(elapsed/.28);
   ctx.translate(0,reduced || index===0?0:18*(1-ease(elapsed/.35)));
   ctx.fillStyle=palette.coral;ctx.beginPath();ctx.arc(101,380,6,0,Math.PI*2);ctx.fill();
-  font(ctx,30);ctx.fillStyle=palette.muted;ctx.textAlign='left';
+  font(ctx,30);ctx.fillStyle=muted;ctx.textAlign='left';
   ctx.fillText(scene.label,124,380);
+  if(window.ProductVisuals?.layouts.includes(scene.layout)){
+    const height=copy(ctx,scene.headline,455,98,64,270,foreground);
+    const bodyY=480+height;
+    const bodyHeight=copy(ctx,scene.body,bodyY,40,30,150,muted);
+    const screenshotY=bodyY+bodyHeight+35;
+    const source=window.ProductVisuals.draw(ctx,{layout:scene.layout,screen:scene.screen || 'strength',
+      x:88,y:screenshotY,width:904,height:1565-screenshotY});
+    font(ctx,24,400);ctx.fillStyle=muted;ctx.textAlign='left';ctx.textBaseline='middle';
+    ctx.fillText(source,88,1605);
+  }else{
   face(ctx,540,650+(reduced?0:Math.sin(time*1.4)*6),270,scene.expression,time);
-  const height=copy(ctx,scene.headline,900,106,66,370,palette.ink);
-  copy(ctx,scene.body,Math.max(1190,940+height),44,32,275,palette.muted);
+  const height=copy(ctx,scene.headline,900,106,66,370,foreground);
+  copy(ctx,scene.body,Math.max(1190,940+height),44,32,275,muted);
+  }
   ctx.restore();
-  font(ctx,34);ctx.fillStyle=palette.muted;ctx.textAlign='left';ctx.textBaseline='middle';
+  font(ctx,34);ctx.fillStyle=muted;ctx.textAlign='left';ctx.textBaseline='middle';
   ctx.fillText('meetezzy.com',88,1700);
   font(ctx,28);ctx.textAlign='right';
   ctx.fillText((index+1)+' / '+scenes.length,992,1700);
 }
 let library;
 export async function renderMp4(canvas,scenes,timing,audioBuffer,{progress=()=>{},signal}={}){
+  if(window.ProductVisuals)await window.ProductVisuals.ready;
   library ||= await import('./vendor/mediabunny-1.66.8.mjs');
   const {Output,Mp4OutputFormat,BufferTarget,CanvasSource,AudioBufferSource,Quality,canEncodeVideo,canEncodeAudio}=library;
   if(!await canEncodeVideo('avc',{width:1080,height:1920})) throw Error('This browser cannot export H.264 video. Open Social Studio in a current Chrome or Safari browser.');

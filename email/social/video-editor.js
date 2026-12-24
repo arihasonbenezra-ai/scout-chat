@@ -1,5 +1,5 @@
-import {videoTemplates,cleanScenes} from './video-templates.js?v=aa02c0af';
-import {drawVideoFrame,timeline,renderMp4} from './video-render.js?v=2cd1ede3';
+import {videoTemplates,cleanScenes} from './video-templates.js?v=d530a450';
+import {drawVideoFrame,timeline,renderMp4} from './video-render.js?v=ce1a15d5';
 
 import {installVideoPlayback} from './video-playback.js?v=6e438883';
 
@@ -84,9 +84,32 @@ function sceneEditor(){
       field(scene,'headline','On-screen headline',100),
       field(scene,'body','Supporting copy',220),
       field(scene,'spoken','Spoken script',280));
+    const layoutLabel=node('label','Visual layout'),layoutSelect=document.createElement('select');
+    for(const [value,label] of [['closeup','Chat close-up'],['mobile','Mobile screenshot'],['desktop','Web screenshot'],['devices','Mobile + web'],['portrait','Original portrait']])
+      layoutSelect.add(new Option(label,value));
+    layoutSelect.value=scene.layout || 'portrait';
+    layoutSelect.onchange=()=>{scene.layout=layoutSelect.value;sceneEditor();invalidate()};
+    layoutLabel.append(layoutSelect);
+    const screenLabel=node('label','Product screenshot'),screenSelect=document.createElement('select');
+    for(const item of ProductVisuals.list())screenSelect.add(new Option(item.name,item.id));
+    screenSelect.value=scene.screen || 'strength';
+    screenSelect.onchange=()=>{scene.screen=screenSelect.value;invalidate()};
+    screenLabel.append(screenSelect);
+    screenLabel.hidden=!ProductVisuals.layouts.includes(scene.layout);
+    const uploadLabel=node('label','Upload your mobile or web screenshot'),upload=document.createElement('input');
+    upload.type='file';upload.accept='image/png,image/jpeg,image/webp';
+    upload.onchange=async()=>{
+      try{scene.screen=await ProductVisuals.upload(upload.files[0]);scene.layout ||= 'closeup';sceneEditor();invalidate()}
+      catch(error){message(error.message)}
+    };
+    uploadLabel.append(upload);uploadLabel.hidden=screenLabel.hidden;
+    const colorLabel=node('label','Background'),colorSelect=document.createElement('select');
+    for(const [value,label] of [['paper','Warm white'],['blush','Blush'],['ink','Ink']])colorSelect.add(new Option(label,value));
+    colorSelect.value=scene.color || 'paper';colorSelect.onchange=()=>{scene.color=colorSelect.value;invalidate()};
+    colorLabel.append(colorSelect);
     const expression=node('label','Expression'),select=document.createElement('select');
     for(const name of window.EzzyArt.names)select.add(new Option(name[0].toUpperCase()+name.slice(1),name));
-    select.value=scene.expression;select.onchange=()=>{scene.expression=select.value;invalidate()};expression.append(select);
+    select.value=scene.expression;select.onchange=()=>{scene.expression=select.value;invalidate()};expression.append(select);expression.hidden=ProductVisuals.layouts.includes(scene.layout);
     const timing=node('label','Seconds without generated narration'),seconds=document.createElement('input');
     seconds.type='number';seconds.min='2';seconds.max='15';seconds.value=scene.seconds || 5;
     seconds.onchange=()=>{scene.seconds=Math.max(2,Math.min(15,Number(seconds.value)||5));invalidate()};timing.append(seconds);
@@ -98,13 +121,13 @@ function sceneEditor(){
     }
     const remove=node('button','Remove scene');remove.disabled=scenes.length<=2;
     remove.onclick=()=>{scenes.splice(index,1);sceneEditor();invalidate()};
-    actions.append(remove);card.append(expression,timing,actions);$('videoScenes').append(card);
+    actions.append(remove);card.append(layoutLabel,screenLabel,uploadLabel,colorLabel,expression,timing,actions);$('videoScenes').append(card);
   });
   $('videoAdd').disabled=scenes.length>=8;
 }
 $('videoAdd').onclick=()=>{
   if(scenes.length>=8)return;
-  scenes.push({label:'Your next step',headline:'What comes next?',body:'',spoken:'',expression:'encouraging',seconds:5});
+  scenes.push({label:'Your next step',headline:'What comes next?',body:'',spoken:'',expression:'encouraging',layout:'closeup',screen:'strength',color:'paper',seconds:5});
   sceneEditor();invalidate();
 };
 $('videoPlay').onclick=async()=>{
@@ -278,6 +301,7 @@ $('videoDelete').onclick=async()=>{
 };
 sceneEditor();
 document.fonts.ready.then(paint);
+ProductVisuals.ready.then(()=>{sceneEditor();paint()});
 menu().catch(error=>message(error.message));
 // Rendering helpers are also used by the explicit browser export regression test.
 window.EzzyVideo={renderMp4,drawVideoFrame,timeline,videoTemplates};

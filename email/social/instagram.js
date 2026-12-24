@@ -153,6 +153,28 @@
     $('caption').value=text.slice(0,2200);
     captions.set(current,$('caption').value);
   });
+  action('generateHooks',async()=>{
+    render();
+    const screenId=$('screen').value;
+    const screen=ProductVisuals.metadata(screenId);
+    const {ideas}=await call('creativeHooks',{
+      brief:$('creativeBrief').value.trim() || $('headline').value.trim() || 'Show a useful moment in this product screenshot.',
+      screenshotContext:$('screenNote').value.trim() || screen?.description || '',
+      illustrative:screen?.illustrative!==false,image:ProductVisuals.thumbnail(screenId)
+    });
+    $('hookIdeas').replaceChildren();
+    for(const idea of ideas){
+      const card=node('article','');card.className='hook-idea';
+      const apply=node('button','Use this hook');
+      apply.onclick=()=>{
+        if($('screen').value!==screenId)return notice('The screenshot changed. Draft fresh hooks for this image.');
+        $('headline').value=idea.headline;$('body').value=idea.body;$('caption').value=idea.caption;
+        $('layout').value=idea.layout;captions.set(current,idea.caption);render();
+        notice('Hook applied. Review the screenshot and copy before publishing.');
+      };
+      card.append(node('h3',idea.headline),node('p',idea.body),apply);$('hookIdeas').append(card);
+    }
+  });
   $('review').onclick=()=>{
     render();
     if($('error').textContent || canvas.height===1920 || !account.id) return notice('Check the artwork and feed format.');

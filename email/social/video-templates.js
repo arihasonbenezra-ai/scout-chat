@@ -1,26 +1,24 @@
-// New copy follows EZZY_DESIGN_SYSTEM.md. On-screen text and narration are separate editable fields.
+// Hooks lead into screenshots of the marketing site's illustrative conversations.
 export const videoTemplates = [
-  {id:'intro',name:'Meet Ezzy',scenes:[
-    {label:'Meet Ezzy',headline:'Your experience has a story.',body:'Let’s find the parts worth telling.',spoken:'Your experience has a story. Let’s find the parts worth telling.',expression:'encouraging'},
-    {label:'Resume',headline:'Start with what you did.',body:'Ezzy is your AI career coach. Bring your resume and explore the strengths behind your experience.',spoken:'Ezzy is your AI career coach. Bring your resume and explore the strengths and results behind your experience.',expression:'thinking'},
-    {label:'Interview practice',headline:'Give your answer a little practice.',body:'Try a question. Then work through the follow-up.',spoken:'Practice an interview question, then work through the follow-up.',expression:'listening'},
-    {label:'Your next step',headline:'What are you working toward?',body:'Start a conversation at meetezzy.com.',spoken:'What are you working toward? Start a conversation at meet ezzy dot com.',expression:'encouraging'}
+  {id:'intro',name:'The detail behind “helped”',scenes:[
+    {label:'Find the useful detail',headline:'Your bullet says “helped.”\nWhat did you build?',body:'Start with the work behind the words.',spoken:'Your bullet says helped. What did you build?',expression:'curious',layout:'closeup',screen:'strength',color:'paper'},
+    {label:'A clearer resume',headline:'One follow-up.\nA more specific story.',body:'See what changes when your own role becomes clear.',spoken:'A follow-up can bring out what you built, who you helped, and what changed.',expression:'thinking',layout:'mobile',screen:'resume',color:'ink'},
+    {label:'Interview practice',headline:'The next question:\n“How did you know it worked?”',body:'Practice the question after the answer.',spoken:'Then practice the question after your answer. How did you know it worked?',expression:'listening',layout:'desktop',screen:'interview',color:'paper'},
+    {label:'Your next step',headline:'Bring one bullet.\nStart a conversation.',body:'Work through the details at meetezzy.com.',spoken:'Bring one bullet. Start a conversation at meet ezzy dot com.',expression:'encouraging',layout:'devices',screen:'strength',color:'blush'}
   ]},
-  {id:'interview',name:'Practice the follow-up',scenes:[
-    {label:'Interview practice',headline:'“We improved the whole process.”',body:'There’s a story here. Which part did you lead?',spoken:'We improved the whole process. There’s a story here. Which part did you lead?',expression:'curious'},
-    {label:'Make it specific',headline:'Give your role a little more room.',body:'What did you do? What changed because of it?',spoken:'Give your role a little more room. What did you do? What changed because of it?',expression:'thinking'},
-    {label:'Practice with Ezzy',headline:'Try the follow-up.',body:'Rehearse your answer and get one thing to work on next.',spoken:'Rehearse your answer with Ezzy and get one thing to work on next.',expression:'listening'},
-    {label:'Your next step',headline:'Practice before it counts.',body:'Bring a role you’re considering. meetezzy.com',spoken:'Practice before it counts. Bring a role you’re considering to meet ezzy dot com.',expression:'encouraging'}
+  {id:'interview',name:'Practice the second question',scenes:[
+    {label:'Interview practice',headline:'“We improved the process.”\nWhich part did you lead?',body:'Give your own role some room in the answer.',spoken:'We improved the process. Which part did you lead?',expression:'curious',layout:'closeup',screen:'strength',color:'ink'},
+    {label:'Make it specific',headline:'What changed?\nHow did you know?',body:'A concrete result gives the interviewer more to work with.',spoken:'What changed? How did you know? A concrete result gives the interviewer more to work with.',expression:'thinking',layout:'mobile',screen:'interview',color:'paper'},
+    {label:'Practice with Ezzy',headline:'Practice the follow-up.',body:'Bring a role you’re considering to meetezzy.com.',spoken:'Practice the follow-up with Ezzy. Bring a role you’re considering to meet ezzy dot com.',expression:'encouraging',layout:'desktop',screen:'interview',color:'blush'}
   ]},
-  {id:'resume',name:'Find the result',scenes:[
-    {label:'Resume',headline:'“Helped with onboarding.”',body:'What happened when you got involved?',spoken:'Helped with onboarding. What happened when you got involved?',expression:'curious'},
-    {label:'Look a little closer',headline:'Who did you help? What changed?',body:'The useful details may be hiding in work you do every day.',spoken:'Who did you help? What changed? The useful details may be hiding in work you do every day.',expression:'thinking'},
-    {label:'Work with Ezzy',headline:'Give that experience some context.',body:'Bring your resume. Explore a clearer way to tell your story.',spoken:'Bring your resume to Ezzy. Explore a clearer way to tell your story.',expression:'encouraging'},
-    {label:'Your next step',headline:'Start with one bullet.',body:'Let’s work through it together. meetezzy.com',spoken:'Start with one bullet. Let’s work through it together at meet ezzy dot com.',expression:'encouraging'}
+  {id:'resume',name:'The resume bullet',scenes:[
+    {label:'Resume review',headline:'“Helped with onboarding”\nleaves out the useful part.',body:'What did you build? Who did you train?',spoken:'Helped with onboarding leaves out the useful part. What did you build? Who did you train?',expression:'curious',layout:'closeup',screen:'resume',color:'paper'},
+    {label:'Look a little closer',headline:'Name what you owned.',body:'Use details you can explain and support.',spoken:'Name what you owned. Use details you can explain and support.',expression:'thinking',layout:'desktop',screen:'resume',color:'ink'},
+    {label:'Your next step',headline:'Start with one bullet.',body:'Work through your experience at meetezzy.com.',spoken:'Start with one bullet. Work through your experience at meet ezzy dot com.',expression:'encouraging',layout:'mobile',screen:'resume',color:'blush'}
   ]},
   {id:'blank',name:'From scratch',scenes:[
-    {label:'Your topic',headline:'Start with a question.',body:'What would you like someone to think about?',spoken:'What would you like someone to think about?',expression:'curious'},
-    {label:'One useful idea',headline:'Give them a next step.',body:'Keep it clear, specific and useful.',spoken:'Give them one clear, specific and useful next step.',expression:'encouraging'}
+    {label:'Your topic',headline:'Start with a question.',body:'Choose a screenshot that shows why it matters.',spoken:'Start with a question that matters to your audience.',expression:'curious',layout:'closeup',screen:'strength',color:'paper'},
+    {label:'One useful next step',headline:'Show the useful detail.',body:'Make the next step clear. meetezzy.com',spoken:'Show the useful detail, then make the next step clear.',expression:'encouraging',layout:'mobile',screen:'interview',color:'ink'}
   ]}
 ];
 export function cleanScenes(input) {
@@ -33,6 +31,9 @@ export function cleanScenes(input) {
     }
     if(!out.headline) throw Error('Add a headline to each scene.');
     out.expression=typeof scene.expression==='string'?scene.expression:'encouraging';
+    out.layout=typeof scene.layout==='string'?scene.layout:'portrait';
+    out.screen=typeof scene.screen==='string'?scene.screen:'strength';
+    out.color=typeof scene.color==='string'?scene.color:'paper';
     return out;
   });
 }

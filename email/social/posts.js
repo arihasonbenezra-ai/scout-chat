@@ -1,46 +1,58 @@
-// Each post doubles as an editable starting point. Keep file slugs stable for saved links.
+// Product-led starting points. Screens are actual captures of the marketing coaching examples.
+// Keep existing slugs stable for saved links and browser drafts.
 const posts = {
   'meet-ezzy': {
-    title: 'Meet Ezzy', layout: 'poster', color: 'paper', expression: 'default',
-    headline: 'You’re more than\nyour resume.',
-    body: 'Meet Ezzy, your AI career coach.'
+    title:'The detail you left out',layout:'closeup',screen:'strength',color:'paper',expression:'default',
+    label:'Find the useful detail',headline:'You called it “helping.”\nYou built the whole thing.',
+    body:'One follow-up can uncover the experience behind a vague bullet.'
   },
   'career-brain': {
-    title: 'Career Brain', layout: 'brain', color: 'blush', expression: 'delighted',
-    headline: 'A little smarter every\ntime you talk.',
-    body: 'Experience\nAccomplishments\nInterview history\nPreferences\nCareer goals'
+    title:'One accomplishment, three uses',layout:'devices',screen:'fit',color:'blush',expression:'delighted',
+    label:'Connected experience',headline:'Your resume and your interview\nshould know each other.',
+    body:'Build on the experience you confirm, from your resume to your next conversation.'
   },
   'resume': {
-    title: 'Resume rewrite', layout: 'rewrite', color: 'paper', expression: 'thinking',
-    headline: 'What did “helped”\nactually look like?',
-    before: 'Helped with onboarding.',
-    body: 'Designed the onboarding program and trained six new hires.'
+    title:'The resume bullet',layout:'mobile',screen:'resume',color:'ink',expression:'thinking',
+    label:'Resume review',headline:'“Helped with onboarding”\nleaves out the useful part.',
+    body:'Show what you built and who you trained.',button:'Start with one bullet'
   },
   'interview': {
-    title: 'Interview practice', layout: 'chat', color: 'blush', expression: 'listening',
-    headline: 'Practice the\nfollow-up.',
-    before: 'How did you know the training worked?',
-    body: 'By week two, all six new hires could take customer calls on their own.'
+    title:'The follow-up question',layout:'closeup',screen:'interview',color:'blush',expression:'listening',
+    label:'Interview practice',headline:'The follow-up:\n“How did you know it worked?”',
+    body:'A result you can explain makes the answer more specific.'
   },
   'job-discovery': {
-    title: 'Job discovery', layout: 'lockup', color: 'paper', expression: 'curious',
-    headline: 'What matters\nmost in your\nnext role?',
-    body: 'Tell Ezzy what matters to you. She’ll help you find roles that fit.'
+    title:'A different job title',layout:'desktop',screen:'fit',color:'ink',expression:'curious',
+    label:'Check your fit',headline:'A different title.\nSkills you already have.',
+    body:'Compare the requirements with evidence from your own work.'
   },
   'no-guess': {
-    title: 'Resume review', layout: 'chat', color: 'paper', expression: 'encouraging',
-    headline: 'Give that number\na little context.',
-    before: 'You cut costs by 20%. What did you change?',
-    body: 'I found three teams paying for the same software and negotiated one contract.'
+    title:'What did you build?',layout:'devices',screen:'resume',color:'coral',expression:'encouraging',
+    label:'Tell your story',headline:'Your bullet says “helped.”\nWhat did you build?',
+    body:'Look at the difference when your role becomes clear.'
   },
   'first-look': {
-    title: 'Get started', layout: 'poster', color: 'blush', expression: 'encouraging',
-    headline: 'Let’s discover what\nyou’re capable of.',
-    body: 'Get to know Ezzy. Let her get to know you.',
-    button: 'Get started free'
+    title:'The missing detail',layout:'mobile',screen:'strength',color:'paper',expression:'encouraging',
+    label:'One useful conversation',headline:'The best detail on your resume\nmight still be missing.',
+    body:'Bring your experience. Work through the details with Ezzy.',button:'Get started free'
+  },
+  'practice-web': {
+    title:'Practice the second question',layout:'desktop',screen:'interview',color:'paper',expression:'listening',
+    label:'Prepare for the conversation',headline:'You practiced the answer.\nPractice the follow-up.',
+    body:'Work through the question after the one you expected.'
+  },
+  'evidence': {
+    title:'Would you apply?',layout:'closeup',screen:'fit',color:'blush',expression:'curious',
+    label:'Make a considered move',headline:'Would you apply?\nStart with the evidence.',
+    body:'See which requirements your experience supports and which need a stronger example.'
+  },
+  'ownership': {
+    title:'Name what you owned',layout:'closeup',screen:'resume',color:'ink',expression:'encouraging',
+    label:'A clearer resume',headline:'Name what you owned.\nThen show what changed.',
+    body:'A concrete example gives a hiring manager more to work with.'
   },
   'blank': {
-    title: 'Blank canvas', layout: 'lockup', color: 'paper', expression: 'default',
-    label: '', headline: '', body: ''
+    title:'From scratch',layout:'closeup',screen:'strength',color:'paper',expression:'default',
+    label:'',headline:'',body:''
   }
 };
