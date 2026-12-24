@@ -17,8 +17,8 @@ const pages = new Map([
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
-  if (req.method === 'GET' && req.query?.job === 'instagram-scheduled' && process.env.INSTAGRAM_SCHEDULE_SECRET &&
-      req.headers?.authorization === 'Bearer '+process.env.INSTAGRAM_SCHEDULE_SECRET) {
+  if (req.method === 'GET' && process.env.INSTAGRAM_SCHEDULE_SECRET?.trim() &&
+      req.headers?.authorization === 'Bearer '+process.env.INSTAGRAM_SCHEDULE_SECRET.trim()) {
     return instagram({op:'scheduleCron'},null,res);
   }
   if (req.method === 'GET' && process.env.CRON_SECRET &&

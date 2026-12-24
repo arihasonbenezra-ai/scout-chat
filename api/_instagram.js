@@ -123,7 +123,7 @@ async function refresh(account) {
   requireValue(!account.expires || account.expires>Date.now(),'Instagram access expired. Replace the token or reconnect.');
 }
 async function configuredAccount() {
-  const token=process.env.INSTAGRAM_ACCESS_TOKEN,id=process.env.INSTAGRAM_ACCOUNT_ID;
+  const token=process.env.INSTAGRAM_ACCESS_TOKEN?.trim(),id=process.env.INSTAGRAM_ACCOUNT_ID?.trim();
   if (!token || !id) return null;
   requireValue(/^\d+$/.test(id),'Check the Instagram account ID configuration.');
   const profile=await api(token,id,{fields:'id,username'});
