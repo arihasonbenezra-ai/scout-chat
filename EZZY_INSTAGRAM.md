@@ -23,3 +23,17 @@ The server uses existing `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_SESSION_SECRET`, `C
 - Identical image and caption submissions are guarded per account per UTC day. If a request times out, check Instagram before trying again. The daily cron only reads Instagram data and stores snapshots. It cannot publish.
 
 See Meta’s [login flow](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started), [publishing guide](https://developers.facebook.com/documentation/instagram-platform/content-publishing) and [insights requirements](https://developers.facebook.com/documentation/instagram-platform/insights).
+
+## Scheduled Content
+
+Posts can be scheduled from two minutes to 90 days in advance. The dialog displays the browser timezone and exact local time, and saves the chosen instant as UTC. The queue saves the rendered JPEG and caption separately from browser drafts. Later editor changes do not alter queued posts.
+
+Migration `0036_instagram_scheduled_posts.sql` creates the private queue, a due-post index, and an atomic claim function accessible only to the service role. It also enables pg_cron and pg_net. Apply only this migration when deploying this feature.
+
+Vercel Hobby supports daily cron jobs. The minute publishing worker is invoked by Supabase Cron using a separate `INSTAGRAM_SCHEDULE_SECRET`, stored in Vercel and in Supabase Vault. Set the same 32-byte hex credential in the server environment, deploy, then run `node --env-file=.env.local scripts/install-instagram-scheduler.mjs`. This replaces the named cron job idempotently. The installer writes a temporary SQL file with mode 0600 and deletes it afterward.
+
+The worker claims one due post per minute using `FOR UPDATE SKIP LOCKED`. Cancellation only succeeds while a row is still scheduled. Overlapping runs cannot claim the same row. Instagram processing and multiple due posts can delay publication. Jobs interrupted for more than ten minutes become `needs_review`. Failed or uncertain submissions are not retried automatically. Check Instagram before creating a replacement post.
+
+The authenticated queue shows the latest 200 scheduled records, including completed and canceled posts. Queued images are stored in the private Instagram bucket. Previews use short-lived signed URLs. Published and canceled images are removed when possible. Failed or interrupted posts retain their images for review. The original daily Insights cron remains read-only.
+
+To disable automatic publishing, deactivate the `ezzy-instagram-scheduled-posts` Supabase cron job. Stop or cancel pending rows before removing the queue or rotating its worker credential. The queue may still be viewed while the worker is disabled.

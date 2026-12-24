@@ -9,13 +9,14 @@
   <base target="_top">
   <title>Post editor · Ezzy</title>
   <link rel="stylesheet" href="studio.css?v=331b175a">
-  <link rel="stylesheet" href="instagram.css?v=1">
+  <link rel="stylesheet" href="instagram.css?v=d8980fc6">
 </head>
 <body>
   <header><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"></svg>Ezzy.</a>
     <a href="index.html">← All templates</a></header>
   <nav aria-label="Social Studio">
     <button data-panel="create" aria-pressed="true">Create</button>
+    <button data-panel="scheduled">Scheduled Content</button>
     <button data-panel="library">Library</button>
     <button data-panel="insights">Insights</button>
     <button data-panel="ideas">Recommendations</button>
@@ -56,7 +57,7 @@
         <button id="aiCaption">Draft caption &amp; hashtags</button>
         <button id="savePost">Save draft</button>
       </div>
-      <button id="review" class="button" disabled>Review &amp; publish</button>
+      <button id="review" class="button" disabled>Review post</button>
       <p id="publishHint"></p>
     </section>
     <section class="preview" aria-label="Post preview">
@@ -67,6 +68,12 @@
       <p>On mobile, press and hold the preview to save it.</p>
     </section>
   </main>
+  <section id="scheduled" class="panel" hidden>
+    <div class="igbar"><h2>Scheduled Content</h2><button id="refreshSchedule">Refresh queue</button></div>
+    <p>Posts publish automatically from the saved artwork and caption. We check the queue every minute. Instagram processing and other queued posts can add a delay.</p>
+    <p id="scheduleZone"></p>
+    <div id="scheduledPosts"></div>
+  </section>
   <section id="library" class="panel" hidden>
     <h2>Saved drafts</h2>
     <p>Drafts stay in this browser. Save before leaving the editor.</p>
@@ -97,12 +104,16 @@
     <h3 id="destination"></h3>
     <img id="finalImage" alt="Final Instagram artwork">
     <p id="finalCaption"></p>
+    <label>Schedule for later<input id="scheduleAt" type="datetime-local" step="60"></label>
+    <p id="timeZone"></p>
+    <p id="scheduleSummary" role="status"></p>
+    <button class="button" id="schedulePost">Schedule post</button>
     <div class="igbar"><button id="cancelPost">Back to editing</button><button class="button" id="publish">Publish now</button></div>
   </dialog>
   <script src="../../js/face.js"></script>
   <script src="posts.js"></script>
   <script src="draw.js"></script>
   <script src="editor.js?v=97981903"></script>
-  <script src="instagram.js?v=1"></script>
+  <script src="instagram.js?v=ecb16d50"></script>
 </body>
 </html>

@@ -30,3 +30,9 @@ dialog{width:min(480px,95vw);padding:22px;border:0;border-radius:16px;color:#252
 dialog::backdrop{background:#25242288}
 #finalImage{max-height:42vh;width:auto;max-width:100%;margin:auto}
 dialog .igbar{justify-content:space-between;margin-bottom:0}
+.scheduled-card{padding:18px 0;border-bottom:1px solid #e9e6e2}
+.scheduled-card p{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 16px}
+.scheduled-card button{margin:0 8px 8px 0}
+.scheduled-image{max-width:250px;max-height:330px;object-fit:contain}
+#schedulePost{width:100%;margin:14px 0 8px}
+#timeZone,#scheduleSummary{font-size:14px}

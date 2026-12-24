@@ -68,7 +68,7 @@ function setup(t) {
   });
   async function send(op,params={},headers={'x-admin-session':session},method='POST'){
     const res={setHeader(){},status(code){this.code=code;return this},json(data){this.data=data}};
-    await handler({method,headers,body:{action:'instagram',op,...params}},res);
+    await handler({method,headers,query:{job:params.job},body:{action:'instagram',op,...params}},res);
     assert.ok(!JSON.stringify(res.data).includes('secret-token'));
     return res;
   }
@@ -84,7 +84,7 @@ function setup(t) {
 
 test('Instagram admin actions and cron are separate and require authorization',async t=>{
   const {send,log}=setup(t);
-  for(const op of ['status','begin','connect','publish','sync','recommend','caption','disconnect']){
+  for(const op of ['status','begin','connect','publish','sync','recommend','caption','disconnect','schedule','schedules','cancelSchedule','scheduledPreview','scheduleCron']){
     assert.equal((await send(op,{},{})).code,401);
   }
   assert.equal((await send('cron',{},{authorization:'Bearer bad'},'GET')).code,405);
@@ -146,4 +146,18 @@ test('server-managed tokens resolve the configured account and stay out of respo
   assert.ok(files.has('456/history.json'));
   assert.equal((await send('disconnect',{accountId:'456'})).code,400);
   assert.equal((await send('begin')).code,400);
+});
+
+test('scheduled worker requires its separate server credential',async t=>{
+  const {send,log}=setup(t);
+  process.env.INSTAGRAM_SCHEDULE_SECRET=randomUUID();
+  delete process.env.META_APP_ID;
+  const params={job:'instagram-scheduled'};
+  assert.equal((await send('scheduleCron',params,{},'GET')).code,405);
+  assert.equal((await send('scheduleCron',params,{authorization:'Bearer wrong'},'GET')).code,405);
+  assert.equal((await send('scheduleCron')).code,400);
+  const result=await send('scheduleCron',params,{authorization:'Bearer '+process.env.INSTAGRAM_SCHEDULE_SECRET},'GET');
+  assert.equal(result.code,200);
+  assert.deepEqual(result.data,{configured:false});
+  assert.equal(log.length,0);
 });

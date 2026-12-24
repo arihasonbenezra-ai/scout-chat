@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { scheduler } from './_instagram-schedule.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const root = 'https://peksgdlfrnymkzlrbsgi.supabase.co/storage/v1';
@@ -206,12 +207,17 @@ function validJPEG(bytes) {
   }
   return false;
 }
-async function publish(account,{image,caption,confirmed,accountId}) {
+function validatePost(account,{image,caption,confirmed,accountId}) {
   requireValue(confirmed===true && accountId===account.id,'Review the destination account before publishing.');
   requireValue(typeof caption==='string' && caption.length<=2200 && typeof image==='string' &&
     image.length<3600000 && image.startsWith('data:image/jpeg;base64,'),'Check the caption and image size.');
   const bytes=Buffer.from(image.slice(23),'base64');
   requireValue(bytes.length>10 && validJPEG(bytes),'Use a square or 4:5 feed image.');
+  return bytes;
+}
+async function publish(account,post) {
+  const bytes=validatePost(account,post);
+  const {caption}=post;
   const hash=createHash('sha256').update(bytes).update(caption).digest('hex');
   const path=account.id+'/publish/'+new Date().toISOString().slice(0,10)+'-'+hash+'.json';
   // Atomic create prevents simultaneous publishes and unsafe retries after a timeout.
@@ -246,6 +252,23 @@ async function publish(account,{image,caption,confirmed,accountId}) {
   }
 }
 
+const schedule = scheduler({
+  checkBucket,write,remove,publish,validate:validatePost,
+  sign:async path=>{
+    const signed=await storage('/object/sign/'+bucket+'/'+path,'POST',{expiresIn:600});
+    requireValue(signed.signedURL?.startsWith('/object/sign/'),'Could not load this image.');
+    return root+signed.signedURL;
+  },
+  download:async path=>{
+    const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const response=await fetch(root+'/object/authenticated/'+bucket+'/'+path,{
+      headers:{apikey:key,Authorization:'Bearer '+key},signal:AbortSignal.timeout(8000)
+    });
+    requireValue(response.ok,'Could not load the scheduled image.');
+    return Buffer.from(await response.arrayBuffer());
+  }
+});
+
 async function generate(system,data) {
   requireValue(process.env.ANTHROPIC_API_KEY,'AI unavailable. Check the Anthropic configuration.');
   const response=await fetch('https://api.anthropic.com/v1/messages',{
@@ -268,14 +291,15 @@ async function run(body,session) {
   const managed=!!(process.env.INSTAGRAM_ACCESS_TOKEN && process.env.INSTAGRAM_ACCOUNT_ID);
   const oauth=!!(process.env.META_APP_ID && process.env.META_APP_SECRET && process.env.INSTAGRAM_CONFIG_ID);
   const configured=!!((managed || oauth) && process.env.SUPABASE_SERVICE_ROLE_KEY);
-  if (!configured && ['status','cron'].includes(op)) return {configured:false};
+  if (!configured && ['status','cron','scheduleCron'].includes(op)) return {configured:false};
   requireValue(configured,'Set the Instagram app credentials in Vercel first.');
   if (op==='begin') return begin(session);
   if (op==='connect') return connect(body,session);
   const account=await configuredAccount() || (await checkBucket() && await getAccount());
   if (op==='status') return {configured,id:account?.id,username:account?.username,managed:!!account?.managed,expired:!!account?.expires && account.expires<=Date.now()};
-  if (op==='cron' && !account) return {skipped:true};
+  if (['cron','scheduleCron'].includes(op) && !account) return {skipped:true};
   requireValue(account,'Connect Instagram first.');
+  if (['schedule','schedules','scheduledPreview','cancelSchedule','scheduleCron'].includes(op)) return schedule(account,op,body);
   if (op==='disconnect') {
     requireValue(!account.managed,'Remove the configured token in Vercel to disconnect this account.');
     requireValue(body.accountId===account.id,'Check the connected account.');
@@ -300,6 +324,6 @@ export default async function instagram(body,session,res) {
   try {
     return res.status(200).json(await run(body,session));
   } catch (error) {
-    return res.status(body.op==='cron'?502:400).json({error:error instanceof StudioError?error.message:'Instagram unavailable. Check the connection and try again.'});
+    return res.status(['cron','scheduleCron'].includes(body.op)?502:400).json({error:(error instanceof StudioError || ['schedule','schedules','scheduledPreview','cancelSchedule','scheduleCron'].includes(body.op))?error.message:'Instagram unavailable. Check the connection and try again.'});
   }
 }

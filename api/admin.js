@@ -17,6 +17,10 @@ const pages = new Map([
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
+  if (req.method === 'GET' && req.query?.job === 'instagram-scheduled' && process.env.INSTAGRAM_SCHEDULE_SECRET &&
+      req.headers?.authorization === 'Bearer '+process.env.INSTAGRAM_SCHEDULE_SECRET) {
+    return instagram({op:'scheduleCron'},null,res);
+  }
   if (req.method === 'GET' && process.env.CRON_SECRET &&
       req.headers?.authorization === 'Bearer '+process.env.CRON_SECRET) {
     return instagram({op:'cron'},null,res);
@@ -27,7 +31,7 @@ export default async function handler(req, res) {
   if (action === 'grant') return grant(req, res);
   const expiresAt = sessionExpiry(req.headers?.['x-admin-session']);
   if (!expiresAt) return res.status(401).json({ error: 'Unauthorized' });
-  if (action === 'instagram' && req.body.op !== 'cron') return instagram(req.body,req.headers['x-admin-session'],res);
+  if (action === 'instagram' && !['cron','scheduleCron'].includes(req.body.op)) return instagram(req.body,req.headers['x-admin-session'],res);
   if (action === 'draftEmail') return draftEmail(req.body.prompt, res);
   if (action === 'session') return res.status(200).json({ ok: true, expiresAt });
   if (action !== 'tool' || !pages.has(tool)) return res.status(400).json({ error: 'Unknown admin tool' });
