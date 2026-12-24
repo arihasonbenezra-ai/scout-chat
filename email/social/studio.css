@@ -5,7 +5,7 @@
   font-display: swap;
 }
 * {box-sizing:border-box}
-[hidden] {display:none}
+[hidden] {display:none!important}
 body {margin:0 auto;padding:0 32px 80px;max-width:1240px;background:#fdfcfb;color:#252422;font:16px/1.45 Geist,Arial,sans-serif}
 a {color:inherit;text-underline-offset:4px}
 a:hover {text-decoration-color:#f26b5e}
