@@ -158,7 +158,8 @@
     if($('error').textContent || canvas.height===1920 || !account.id) return notice('Check the artwork and feed format.');
     pendingPost={image:canvas.toDataURL('image/jpeg',0.94),caption:$('caption').value,accountId:account.id,id:crypto.randomUUID()};
     $('destination').textContent='Review post for @'+account.username;
-    $('finalImage').src=pendingPost.image;
+    $('finalVideo').pause();$('finalVideo').hidden=true;
+    $('finalImage').hidden=false;$('finalImage').src=pendingPost.image;
     $('finalCaption').textContent=pendingPost.caption || 'No caption';
     const local=date=>new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
     $('scheduleAt').min=local(new Date(Date.now()+3*60000));
@@ -167,7 +168,29 @@
     scheduleSummary();
     $('confirmPost').showModal();
   };
-  $('cancelPost').onclick=()=>$('confirmPost').close();
+  $('cancelPost').onclick=()=>{$('finalVideo').pause();$('confirmPost').close()};
+  document.addEventListener('ezzy-video-ready',async event=>{
+    if(!account.id){event.detail.complete?.();return notice('Connect Instagram before publishing a Reel.')}
+    const {blob,caption}=event.detail;
+    notice('Uploading the MP4 to private storage…');
+    try{
+      const upload=await call('videoUpload',{size:blob.size});
+      const response=await fetch(upload.url,{method:'PUT',headers:{'Content-Type':'video/mp4'},body:blob});
+      if(!response.ok)throw Error('Video upload failed. Try again.');
+      pendingPost={id:crypto.randomUUID(),accountId:account.id,mediaType:'REELS',videoPath:upload.path,caption};
+      $('finalImage').hidden=true;
+      if($('finalVideo').src.startsWith('blob:'))URL.revokeObjectURL($('finalVideo').src);
+      $('finalVideo').src=URL.createObjectURL(blob);$('finalVideo').hidden=false;
+      $('finalCaption').textContent=caption || 'No caption';
+      $('destination').textContent='Review Reel for @'+account.username;
+      const local=date=>new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
+      $('scheduleAt').min=local(new Date(Date.now()+3*60000));
+      $('scheduleAt').max=local(new Date(Date.now()+90*86400000));
+      $('scheduleAt').value=local(new Date(Date.now()+30*60000));
+      scheduleSummary();$('confirmPost').showModal();notice('');
+    }catch(error){notice(error.message)}
+    finally{event.detail.complete?.()}
+  });
   action('publish',async()=>{
     if(!pendingPost || publishing || !$('confirmPost').open) return;
     publishing=true;
@@ -176,7 +199,8 @@
     notice('Publishing to Instagram…');
     try {
       const result=await call('publish',{...pendingPost,confirmed:true});
-      notice('Published to Instagram (ID '+result.published+'). Sync to update the library.');
+      if(result.queued){panel('scheduled');notice('Reel queued for publishing. Instagram processing can take a few minutes.')}
+      else notice('Published to Instagram (ID '+result.published+'). Sync to update the library.');
     } catch(error) {
       notice(error.message+' Check Instagram before trying again.');
     } finally {pendingPost=null;publishing=false}
@@ -211,24 +235,24 @@
     const {items}=await call('schedules');
     const list=$('scheduledPosts');
     list.replaceChildren();
-    const order={scheduled:0,publishing:1,needs_review:2,failed:3,published:4,canceled:5};
-    const labels={scheduled:'Scheduled',publishing:'Publishing',needs_review:'Check Instagram',failed:'Failed',published:'Published',canceled:'Canceled'};
+    const order={scheduled:0,processing:1,publishing:1,needs_review:2,failed:3,published:4,canceled:5};
+    const labels={scheduled:'Scheduled',processing:'Processing Reel',publishing:'Publishing',needs_review:'Check Instagram',failed:'Failed',published:'Published',canceled:'Canceled'};
     for(const item of items.sort((a,b)=>order[a.status]-order[b.status] || Date.parse(a.scheduled_at)-Date.parse(b.scheduled_at))){
       const card=node('article','');
       card.className='scheduled-card';
       const header=node('div','');
       header.className='igbar';
-      header.append(node('strong',labels[item.status]),node('span','@'+item.username+' · '+new Date(item.scheduled_at).toLocaleString()));
+      header.append(node('strong',labels[item.status]),node('span','@'+item.username+' · '+(item.media_type==='REELS'?'Reel · ':'')+new Date(item.scheduled_at).toLocaleString()));
       card.append(header,node('p',item.caption || 'No caption'));
       if(item.error) card.append(node('p',item.error));
-      if(['scheduled','publishing','failed','needs_review'].includes(item.status)){
+      if(['scheduled','processing','publishing','failed','needs_review'].includes(item.status)){
         const preview=node('button','View artwork');
         preview.onclick=async()=>{
           preview.disabled=true;
           try{
             const {url}=await call('scheduledPreview',{id:item.id});
-            const image=node('img','');
-            image.src=url;image.alt='Scheduled artwork';image.className='scheduled-image';
+            const image=node(item.media_type==='REELS'?'video':'img','');
+            image.controls=true;image.playsInline=true;image.src=url;image.alt='Scheduled artwork';image.className='scheduled-image';
             card.append(image);preview.remove();
           }catch(error){notice(error.message);preview.disabled=false}
         };
@@ -308,6 +332,8 @@
   action('recommend',async()=>{
     $('advice').textContent=(await call('recommend')).text;
   });
+  const requestedTab=new URL(parent.location.href).searchParams.get('tab');
+  if(['create','video','scheduled','library','insights','ideas'].includes(requestedTab)) panel(requestedTab);
   controls();
   init().catch(error=>{
     notice(error.message);

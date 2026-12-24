@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { videoPublishing } from './_instagram-video.js';
 import { scheduler } from './_instagram-schedule.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -252,17 +253,34 @@ async function publish(account,post) {
   }
 }
 
-const schedule = scheduler({
-  checkBucket,write,remove,publish,validate:validatePost,
-  sign:async path=>{
-    const signed=await storage('/object/sign/'+bucket+'/'+path,'POST',{expiresIn:600});
-    requireValue(signed.signedURL?.startsWith('/object/sign/'),'Could not load this image.');
-    return root+signed.signedURL;
-  },
-  download:async path=>{
-    const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+async function signedMedia(path){
+  const signed=await storage('/object/sign/'+bucket+'/'+path,'POST',{expiresIn:3600});
+  requireValue(signed.signedURL?.startsWith('/object/sign/'),'Could not load this media.');
+  return root+signed.signedURL;
+}
+function storageHeaders(){
+  const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+  return {apikey:key,Authorization:'Bearer '+key};
+}
+const reel=videoPublishing({
+  storage,checkBucket,api,sign:signedMedia,
+  probe:async path=>{
     const response=await fetch(root+'/object/authenticated/'+bucket+'/'+path,{
-      headers:{apikey:key,Authorization:'Bearer '+key},signal:AbortSignal.timeout(8000)
+      headers:{...storageHeaders(),Range:'bytes=0-63'},signal:AbortSignal.timeout(8000)
+    });
+    requireValue(response.ok,'Could not read the uploaded video.');
+    const size=Number(response.headers.get('content-range')?.split('/').at(-1) || response.headers.get('content-length'));
+    const reader=response.body.getReader();
+    const {value}=await reader.read();await reader.cancel();
+    return {size,type:response.headers.get('content-type') || '',header:Buffer.from(value || []).subarray(0,64)};
+  }
+});
+const schedule = scheduler({
+  checkBucket,write,remove,publish,validate:validatePost,video:reel,sign:signedMedia,
+  download:async path=>{
+    const response=await fetch(root+'/object/authenticated/'+bucket+'/'+path,{
+      headers:storageHeaders(),signal:AbortSignal.timeout(8000)
     });
     requireValue(response.ok,'Could not load the scheduled image.');
     return Buffer.from(await response.arrayBuffer());
@@ -299,6 +317,8 @@ async function run(body,session) {
   if (op==='status') return {configured,id:account?.id,username:account?.username,managed:!!account?.managed,expired:!!account?.expires && account.expires<=Date.now()};
   if (['cron','scheduleCron'].includes(op) && !account) return {skipped:true};
   requireValue(account,'Connect Instagram first.');
+  if (op==='videoUpload') return reel.upload(account,body);
+  if (op==='publish' && body.mediaType==='REELS') return {queued:true,...await schedule(account,'publishReelNow',body)};
   if (['schedule','schedules','scheduledPreview','cancelSchedule','scheduleCron'].includes(op)) return schedule(account,op,body);
   if (op==='disconnect') {
     requireValue(!account.managed,'Remove the configured token in Vercel to disconnect this account.');
@@ -324,6 +344,6 @@ export default async function instagram(body,session,res) {
   try {
     return res.status(200).json(await run(body,session));
   } catch (error) {
-    return res.status(['cron','scheduleCron'].includes(body.op)?502:400).json({error:(error instanceof StudioError || ['schedule','schedules','scheduledPreview','cancelSchedule','scheduleCron'].includes(body.op))?error.message:'Instagram unavailable. Check the connection and try again.'});
+    return res.status(['cron','scheduleCron'].includes(body.op)?502:400).json({error:(error instanceof StudioError || ['schedule','schedules','scheduledPreview','cancelSchedule','scheduleCron','videoUpload','publish'].includes(body.op))?error.message:'Instagram unavailable. Check the connection and try again.'});
   }
 }

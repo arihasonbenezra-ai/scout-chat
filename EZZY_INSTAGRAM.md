@@ -37,3 +37,15 @@ The worker claims one due post per minute using `FOR UPDATE SKIP LOCKED`. Cancel
 The authenticated queue shows the latest 200 scheduled records, including completed and canceled posts. Queued images are stored in the private Instagram bucket. Previews use short-lived signed URLs. Published and canceled images are removed when possible. Failed or interrupted posts retain their images for review. The original daily Insights cron remains read-only.
 
 To disable automatic publishing, deactivate the `ezzy-instagram-scheduled-posts` Supabase cron job. Stop or cancel pending rows before removing the queue or rotating its worker credential. The queue may still be viewed while the worker is disabled.
+
+## Video Studio
+
+The Video tab has editable current-design scenes and templates for an introduction, interview follow-up, resume detail, and ad hoc videos. It renders 1080 × 1920, 30 fps H.264 MP4s in the browser using the pinned Mediabunny bundle. AAC narration encoding requires a compatible WebCodecs implementation. Keep the page open during export. The browser reports an actionable error when a codec is unsupported.
+
+ElevenLabs is the only speech generator. `ELEVENLABS_API_KEY` stays on the server and requires Voices read and Text-to-speech permissions. No voice is selected automatically. The user loads the voice list, explicitly selects one, and requests generation with `eleven_v3`. The server uses character alignment to place scene boundaries. Uploaded narration is supported and uses evenly distributed scene timing. No music is generated or added. Video drafts and their narration bytes are saved in browser IndexedDB. Changing spoken copy invalidates cached narration.
+
+The generated MP4 uploads directly to the private Supabase bucket using an authenticated, single-file signed upload URL. The server checks account ownership, MIME type, size and MP4 header before queueing. Maximum file size is 40 MB. The existing `image_path` queue column holds either image or video object paths.
+
+Migration `0037_instagram_reels.sql` adds `media_type`, `container_id`, `processing_started_at` and the `processing` state. Image jobs retain their existing path. Reel jobs create one Meta REELS container, persist it, and poll it on subsequent minute ticks. Only FINISHED containers are submitted for publication. Uncertain publication results require review. Processing times out after thirty minutes. Published/canceled queue media is removed when possible.
+
+Publish now for a Reel means queueing it for the next worker run. Scheduled Reels enter processing at the selected time, so final publication follows Meta processing and may take a few minutes. The dialog and queue show that asynchronous state. The preparatory compatibility check used an unpublished silent test container and never submitted a publish request.

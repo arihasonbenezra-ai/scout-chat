@@ -5,13 +5,13 @@ import {scheduler,scheduleTime} from '../api/_instagram-schedule.js';
 
 function setup(t){
   const rows=new Map(),images=new Map();
-  const state={publishes:0,uncertain:false};
+  const state={publishes:0,uncertain:false,waiting:false};
   const account={id:'456',username:'demo'};
   t.mock.method(globalThis,'fetch',async(url,opts={})=>{
     const {pathname,searchParams:q}=new URL(url);
     const data=opts.body && JSON.parse(opts.body);
     if(pathname.endsWith('/rpc/claim_instagram_scheduled_post')){
-      const row=[...rows.values()].find(r=>r.status==='scheduled' && Date.parse(r.scheduled_at)<=Date.now() && r.account_id===data.p_account_id);
+      const row=[...rows.values()].find(r=>['scheduled','processing'].includes(r.status) && Date.parse(r.scheduled_at)<=Date.now() && r.account_id===data.p_account_id);
       if(!row)return Response.json([]);
       row.status='publishing';
       return Response.json([row]);
@@ -34,6 +34,11 @@ function setup(t){
     sign:async path=>'https://test.example/'+path,
     validate:(_,body)=>{if(body.confirmed!==true || body.accountId!==account.id)throw Error('Confirm account');return Buffer.from('image')},
     download:async path=>{assert.ok(images.has(path));return images.get(path)},
+    video:{
+      validate:async(account,body)=>{if(body.confirmed!==true || body.accountId!==account.id)throw Error('Confirm account')},
+      prepare:async()=> 'container',
+      finish:async()=>{if(state.waiting)return {waiting:true};state.publishes++;return {published:'reel999'}}
+    },
     publish:async()=>{state.publishes++;if(state.uncertain)throw Error('Publication unconfirmed');return {published:'999'}}
   });
   const post=()=>({id:randomUUID(),accountId:account.id,confirmed:true,caption:'Test',
@@ -98,4 +103,21 @@ test('the queue filters account IDs and rejects invalid item IDs',async t=>{
   assert.equal((await run('schedules')).items.length,0);
   await assert.rejects(run('cancelSchedule',{id:data.id}),/already processing/);
   await assert.rejects(run('cancelSchedule',{id:'invalid'}),/Choose/);
+});
+
+test('Reels keep processing across worker runs until ready without repeating the container upload',async t=>{
+  const {run,post,rows,state}=setup(t);
+  const data={...post(),mediaType:'REELS',videoPath:'456/videos/test.mp4'};
+  const {item}=await run('publishReelNow',data);
+  assert.equal(item.media_type,'REELS');
+  assert.equal((await run('scheduleCron')).processing,data.id);
+  assert.equal(rows.get(data.id).status,'processing');
+  assert.equal(rows.get(data.id).container_id,'container');
+  state.waiting=true;
+  assert.equal((await run('scheduleCron')).processing,data.id);
+  assert.equal(state.publishes,0);
+  state.waiting=false;
+  assert.equal((await run('scheduleCron')).published,data.id);
+  assert.equal(state.publishes,1);
+  assert.equal((await run('scheduleCron')).processed,0);
 });

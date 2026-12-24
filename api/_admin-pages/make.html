@@ -9,13 +9,14 @@
   <base target="_top">
   <title>Post editor · Ezzy</title>
   <link rel="stylesheet" href="studio.css?v=9c624a25">
-  <link rel="stylesheet" href="instagram.css?v=d8980fc6">
+  <link rel="stylesheet" href="instagram.css?v=136473a2">
 </head>
 <body>
   <header><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"></svg>Ezzy.</a>
     <a href="index.html">← All templates</a></header>
   <nav aria-label="Social Studio">
     <button data-panel="create" aria-pressed="true">Create</button>
+    <button data-panel="video">Video</button>
     <button data-panel="scheduled">Scheduled Content</button>
     <button data-panel="library">Library</button>
     <button data-panel="insights">Insights</button>
@@ -68,6 +69,37 @@
       <p>On mobile, press and hold the preview to save it.</p>
     </section>
   </main>
+  <section id="video" class="panel" hidden>
+    <div class="editor video-editor">
+      <section>
+        <h1>Make a video</h1>
+        <p>Build a short Reel with Ezzy’s current design. Edit the scenes, add narration when you’re ready, then export or schedule.</p>
+        <label>Starting point<select id="videoTemplate"></select></label>
+        <div class="igbar"><button id="videoSave">Save video draft</button><button id="videoDelete" hidden>Delete draft</button></div>
+        <div id="videoScenes"></div>
+        <button id="videoAdd">+ Add scene</button>
+        <h3>Narration</h3>
+        <label>ElevenLabs voice<select id="videoVoice"><option value="">Choose a voice when you’re ready</option></select></label>
+        <div class="igbar"><button id="videoLoadVoices">Load voices</button><button id="videoGenerateVoice">Generate narration</button></div>
+        <p id="voiceStatus">No voice selected. Preview and export work without narration.</p>
+        <audio id="videoNarration" controls hidden></audio>
+        <label>Or upload your narration<input id="videoAudio" type="file" accept="audio/mpeg,audio/wav,audio/mp4"></label>
+        <button id="videoClearVoice" hidden>Remove narration</button>
+        <label>Instagram caption<textarea id="videoCaption" rows="4" maxlength="2200" placeholder="A short caption for your Reel"></textarea></label>
+      </section>
+      <section class="preview">
+        <canvas id="videoCanvas" width="1080" height="1920" aria-label="Video preview"></canvas>
+        <div class="igbar"><button id="videoPlay">Play preview</button><span id="videoDuration"></span></div>
+        <input id="videoSeek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Video playback position">
+        <p id="videoMessage" role="status"></p>
+        <div class="igbar"><button id="videoExport" class="button">Export MP4</button><button id="videoStopExport" hidden>Cancel export</button></div>
+        <progress id="videoProgress" max="1" value="0" hidden></progress>
+        <video id="videoResult" controls playsinline hidden></video>
+        <div class="igbar"><a id="videoDownload" class="button" hidden>Download MP4</a><button id="videoReview" disabled>Review &amp; publish or schedule</button></div>
+        <p>1080 × 1920 · 30 fps. Keep this tab open while exporting. Review the full video before publishing.</p>
+      </section>
+    </div>
+  </section>
   <section id="scheduled" class="panel" hidden>
     <div class="igbar"><h2>Scheduled Content</h2><button id="refreshSchedule">Refresh queue</button></div>
     <p>Posts publish automatically from the saved artwork and caption. We check the queue every minute. Instagram processing and other queued posts can add a delay.</p>
@@ -102,6 +134,7 @@
   </section>
   <dialog id="confirmPost">
     <h3 id="destination"></h3>
+    <video id="finalVideo" controls playsinline hidden></video>
     <img id="finalImage" alt="Final Instagram artwork">
     <p id="finalCaption"></p>
     <label>Schedule for later<input id="scheduleAt" type="datetime-local" step="60"></label>
@@ -114,6 +147,7 @@
   <script src="posts.js"></script>
   <script src="draw.js"></script>
   <script src="editor.js?v=97981903"></script>
-  <script src="instagram.js?v=ecb16d50"></script>
+  <script src="instagram.js?v=be82b3f3"></script>
+  <script type="module" src="video-editor.js?v=1f0072dc"></script>
 </body>
 </html>

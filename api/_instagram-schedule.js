@@ -19,7 +19,7 @@ export function scheduleTime(value,now=Date.now()) {
   return new Date(time).toISOString();
 }
 export function scheduler(deps) {
-  const {checkBucket,write,remove,sign,validate,download,publish}=deps;
+  const {checkBucket,write,remove,sign,validate,download,publish,video}=deps;
   return async function schedule(account,op,body={}) {
     const filter='account_id=eq.'+account.id;
     if(op==='schedules') return {items:await database(table+'?'+filter+'&order=scheduled_at.desc&limit=200')};
@@ -27,21 +27,24 @@ export function scheduler(deps) {
       if(!validId(body.id)) throw Error('Choose a scheduled post.');
       const [row]=await database(table+'?'+filter+'&id=eq.'+body.id);
       if(!row) throw Error('Scheduled post not found.');
-      if(['published','canceled'].includes(row.status)) throw Error('The queued image has been removed.');
+      if(['published','canceled'].includes(row.status)) throw Error('The queued media has been removed.');
       const url=await sign(row.image_path);
       return {url};
     }
-    if(op==='schedule') {
+    if(op==='schedule' || op==='publishReelNow') {
       if(!validId(body.id)) throw Error('Review this post again before scheduling.');
-      const due=scheduleTime(body.scheduledAt);
-      const bytes=validate(account,body);
+      const reel=body.mediaType==='REELS';
+      if(op==='publishReelNow' && !reel)throw Error('Choose a Reel first.');
+      const due=op==='publishReelNow'?new Date().toISOString():scheduleTime(body.scheduledAt);
+      const bytes=reel?null:validate(account,body);
+      if(reel)await video.validate(account,body);
       await checkBucket(true);
-      const imagePath=account.id+'/scheduled-images/'+body.id+'.jpg';
+      const imagePath=reel?body.videoPath:account.id+'/scheduled-images/'+body.id+'.jpg';
       // Keep each queue item immutable. The UUID also prevents double submission.
-      await write(imagePath,bytes,false);
+      if(!reel)await write(imagePath,bytes,false);
       try {
         const [row]=await database(table,'POST',{id:body.id,account_id:account.id,username:account.username,
-          caption:body.caption,image_path:imagePath,scheduled_at:due});
+          caption:body.caption,image_path:imagePath,scheduled_at:due,media_type:reel?'REELS':'IMAGE'});
         return {item:row};
       } catch {
         // Preserve the image when a timed-out database insert might have succeeded.
@@ -62,9 +65,28 @@ export function scheduler(deps) {
       if(!row) return {processed:0};
       let result;
       try {
-        const bytes=await download(row.image_path);
-        result=await publish(account,{confirmed:true,accountId:account.id,caption:row.caption,
-          image:'data:image/jpeg;base64,'+bytes.toString('base64')});
+        if(row.media_type==='REELS'){
+          if(!row.container_id){
+            const container=await video.prepare(account,row);
+            await database(table+'?id=eq.'+row.id+'&status=eq.publishing','PATCH',{
+              status:'processing',container_id:container,processing_started_at:new Date().toISOString(),updated_at:new Date().toISOString()
+            });
+            return {processed:1,processing:row.id};
+          }
+          result=await video.finish(account,row);
+          if(result.waiting){
+            // Stop polling a broken container after thirty minutes.
+            if(Date.now()-Date.parse(row.processing_started_at || row.updated_at)>30*60000)throw Error('Instagram processing timed out. Check the video and reschedule.');
+            await database(table+'?id=eq.'+row.id+'&status=eq.publishing','PATCH',{
+              status:'processing',updated_at:new Date().toISOString()
+            });
+            return {processed:1,processing:row.id};
+          }
+        }else{
+          const bytes=await download(row.image_path);
+          result=await publish(account,{confirmed:true,accountId:account.id,caption:row.caption,
+            image:'data:image/jpeg;base64,'+bytes.toString('base64')});
+        }
       } catch(error) {
         const uncertain=/unconfirmed|Already submitted/.test(error.message);
         await database(table+'?id=eq.'+row.id+'&status=eq.publishing','PATCH',{

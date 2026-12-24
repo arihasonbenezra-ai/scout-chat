@@ -39,7 +39,7 @@ test('each Social Studio tab displays only its selected section on mobile and de
     const url=new URL(req.url,'http://localhost');
     if(url.pathname==='/email/social/make.html'){
       const html=page.replace('<head>','<head>'+setup).replace('</body>',checks+'</body>');
-      res.setHeader('Content-Type','text/html');
+      res.setHeader('Content-Type','text/html;charset=utf-8');
       res.end('<title>Waiting</title><iframe style="width:'+Number(url.searchParams.get('width'))+'px;height:850px" srcdoc="'+
         html.replaceAll('&','&amp;').replaceAll('"','&quot;')+'"></iframe>');
       return;
@@ -48,7 +48,7 @@ test('each Social Studio tab displays only its selected section on mobile and de
     if(!/^(email\/social\/[\w./-]+|js\/face.js)$/.test(path) || path.includes('..')){
       res.writeHead(404);res.end();return;
     }
-    res.setHeader('Content-Type',path.endsWith('.css')?'text/css':path.endsWith('.js')?'application/javascript':'font/woff2');
+    res.setHeader('Content-Type',path.endsWith('.css')?'text/css':/\.m?js$/.test(path)?'application/javascript':'font/woff2');
     res.end(readFileSync(join(root,path)));
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -69,7 +69,7 @@ test('each Social Studio tab displays only its selected section on mobile and de
         const title=html.match(/<title>(.*?)<\/title>/)?.[1];
         const result=JSON.parse(title);
         assert.ok(!result.error,'At '+width+'px: '+result.error);
-        assert.deepEqual(result.passed,['create','scheduled','library','insights','ideas']);
+        assert.deepEqual(result.passed,['create','video','scheduled','library','insights','ideas']);
       }finally{rmSync(profile,{recursive:true,force:true})}
     }
   }finally{await new Promise(resolve=>server.close(resolve))}

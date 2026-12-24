@@ -1,0 +1,268 @@
+import {videoTemplates,cleanScenes} from './video-templates.js?v=aa02c0af';
+import {drawVideoFrame,timeline,renderMp4} from './video-render.js?v=2cd1ede3';
+
+const $=id=>document.getElementById(id);
+const clone=value=>structuredClone(value);
+const message=text=>{$('videoMessage').textContent=text};
+let scenes=clone(videoTemplates[0].scenes),voice=null,voiceUrl,outputUrl,rendered,renderController,busy=false;
+let version=0,position=0,playing=false,frame,started,dirty=false,selectedTemplate='intro';
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+async function call(op,params={}){
+  const response=await fetch('/api/admin',{method:'POST',
+    headers:{'Content-Type':'application/json','x-admin-session':localStorage.getItem('ezzy_admin_session') || ''},
+    body:JSON.stringify({action:'instagram',op,...params})});
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error || 'Please try again.');
+  return result;
+}
+function node(tag,text){const element=document.createElement(tag);element.textContent=text;return element}
+function spokenKey(){return JSON.stringify(scenes.map(s=>s.spoken.trim()))}
+function currentTiming(){return timeline(scenes,voice?.key===spokenKey()?voice:null)}
+function stop(){
+  playing=false;cancelAnimationFrame(frame);$('videoNarration').pause();$('videoPlay').textContent='Play preview';
+}
+function paint(){
+  if(busy)return;
+  try{
+    const timing=currentTiming();
+    position=Math.min(position,timing.duration);
+    drawVideoFrame($('videoCanvas'),scenes,timing,position,reduced);
+    $('videoDuration').textContent=Math.round(timing.duration)+' seconds'+(voice?' · Narrated':' · Silent');
+    $('videoSeek').max=timing.duration;$('videoSeek').value=position;
+  }catch(error){message(error.message)}
+}
+function invalidate(){
+  version++;dirty=true;stop();rendered=null;$('videoReview').disabled=true;
+  $('videoDownload').hidden=$('videoResult').hidden=true;
+  if(voice && voice.key!==spokenKey())clearVoice();
+  position=0;paint();
+}
+function clearVoice(){
+  voice=null;if(voiceUrl)URL.revokeObjectURL(voiceUrl);voiceUrl=null;
+  $('videoNarration').removeAttribute('src');$('videoNarration').hidden=$('videoClearVoice').hidden=true;
+  $('voiceStatus').textContent='No narration. Preview and export work silently.';
+}
+async function decode(bytes){
+  const context=new AudioContext();
+  try{return await context.decodeAudioData(bytes.slice(0))}
+  finally{await context.close()}
+}
+async function attachVoice(record){
+  const audioBuffer=await decode(record.bytes);
+  if(audioBuffer.duration>60)throw Error('Use narration under sixty seconds.');
+  voice={...record,duration:Math.max(record.duration,audioBuffer.duration),audioBuffer};
+  if(voiceUrl)URL.revokeObjectURL(voiceUrl);
+  voiceUrl=URL.createObjectURL(new Blob([record.bytes],{type:record.type || 'audio/mpeg'}));
+  $('videoNarration').src=voiceUrl;
+  $('videoNarration').hidden=$('videoClearVoice').hidden=false;
+  $('voiceStatus').textContent='Narration loaded. Listen and preview before exporting.';
+}
+function field(scene,key,label,max,tag='textarea'){
+  const wrapper=node('label',label);
+  const input=document.createElement(tag);
+  input.value=scene[key] || '';input.maxLength=max;
+  if(tag==='textarea')input.rows=key==='spoken'?3:2;
+  input.oninput=()=>{scene[key]=input.value;invalidate()};
+  wrapper.append(input);return wrapper;
+}
+function sceneEditor(){
+  $('videoScenes').replaceChildren();
+  scenes.forEach((scene,index)=>{
+    const card=document.createElement('details');card.className='video-scene';card.open=index===0;
+    card.append(node('summary','Scene '+(index+1)),
+      field(scene,'label','Section label',40,'input'),
+      field(scene,'headline','On-screen headline',100),
+      field(scene,'body','Supporting copy',220),
+      field(scene,'spoken','Spoken script',280));
+    const expression=node('label','Expression'),select=document.createElement('select');
+    for(const name of window.EzzyArt.names)select.add(new Option(name[0].toUpperCase()+name.slice(1),name));
+    select.value=scene.expression;select.onchange=()=>{scene.expression=select.value;invalidate()};expression.append(select);
+    const timing=node('label','Seconds without generated narration'),seconds=document.createElement('input');
+    seconds.type='number';seconds.min='2';seconds.max='15';seconds.value=scene.seconds || 5;
+    seconds.onchange=()=>{scene.seconds=Math.max(2,Math.min(15,Number(seconds.value)||5));invalidate()};timing.append(seconds);
+    const actions=node('div','');actions.className='igbar';
+    for(const [text,direction] of [['Move up',-1],['Move down',1]]){
+      const button=node('button',text);button.disabled=index+direction<0 || index+direction>=scenes.length;
+      button.onclick=()=>{[scenes[index],scenes[index+direction]]=[scenes[index+direction],scenes[index]];sceneEditor();invalidate()};
+      actions.append(button);
+    }
+    const remove=node('button','Remove scene');remove.disabled=scenes.length<=2;
+    remove.onclick=()=>{scenes.splice(index,1);sceneEditor();invalidate()};
+    actions.append(remove);card.append(expression,timing,actions);$('videoScenes').append(card);
+  });
+  $('videoAdd').disabled=scenes.length>=8;
+}
+$('videoAdd').onclick=()=>{
+  if(scenes.length>=8)return;
+  scenes.push({label:'Your next step',headline:'What comes next?',body:'',spoken:'',expression:'encouraging',seconds:5});
+  sceneEditor();invalidate();
+};
+$('videoPlay').onclick=async()=>{
+  if(playing){stop();return}
+  let timing;try{timing=currentTiming()}catch(error){message(error.message);return}
+  if(position>=timing.duration)position=0;
+  playing=true;started=performance.now()-position*1000;$('videoPlay').textContent='Pause preview';
+  if(voice){$('videoNarration').currentTime=Math.min(position,voice.audioBuffer.duration);await $('videoNarration').play()}
+  function tick(now){
+    if(!playing)return;
+    position=voice && !$('videoNarration').ended?$('videoNarration').currentTime:(now-started)/1000;
+    paint();
+    if(position>=timing.duration){stop();position=0;paint();return}
+    frame=requestAnimationFrame(tick);
+  }
+  frame=requestAnimationFrame(tick);
+};
+$('videoSeek').oninput=()=>{stop();position=Number($('videoSeek').value);paint()};
+new MutationObserver(()=>{if($('video').hidden)stop()}).observe($('video'),{attributes:true,attributeFilter:['hidden']});
+$('videoVoice').onchange=()=>{if(voice){stop();clearVoice();invalidate();message('Voice changed. Generate narration to hear the selected voice.')}};
+$('videoClearVoice').onclick=()=>{stop();clearVoice();invalidate()};
+$('videoAudio').onchange=async()=>{
+  const file=$('videoAudio').files[0];if(!file)return;
+  try{
+    if(file.size>12*1024*1024)throw Error('Use a narration file under 12 MB.');
+    const bytes=await file.arrayBuffer(),audioBuffer=await decode(bytes);
+    const cues=scenes.map((_,i)=>i*audioBuffer.duration/scenes.length);
+    await attachVoice({bytes,type:file.type,key:spokenKey(),cues,duration:Math.max(3,Math.min(60,audioBuffer.duration+.6))});
+    invalidate();
+    $('voiceStatus').textContent='Uploaded narration. Scenes are spaced evenly across the audio. Review the timing before export.';
+  }catch(error){message(error.message)}
+  finally{$('videoAudio').value=''}
+};
+async function loadVoices(){
+  const result=await call('videoVoices');
+  if(!result.configured){$('voiceStatus').textContent='ElevenLabs is not configured. You can preview and export silently or upload narration.';return}
+  const selected=$('videoVoice').value;
+  $('videoVoice').replaceChildren(new Option('Choose a voice when you’re ready',''));
+  for(const item of result.voices)$('videoVoice').add(new Option(item.name,item.id));
+  if(result.voices.some(v=>v.id===selected))$('videoVoice').value=selected;
+  $('voiceStatus').textContent=voice?'Voice list updated. Your saved narration is still loaded.':'Choose a voice, then generate narration. This uses your ElevenLabs credits.';
+}
+$('videoLoadVoices').onclick=async()=>{
+  try{await loadVoices()}catch(error){$('voiceStatus').textContent=error.message}
+};
+$('videoGenerateVoice').onclick=async()=>{
+  if(!$('videoVoice').value)return message('Select an ElevenLabs voice first.');
+  const button=$('videoGenerateVoice'),key=spokenKey(),selectedVoice=$('videoVoice').value;
+  button.disabled=$('videoVoice').disabled=true;button.textContent='Generating narration…';stop();
+  try{
+    cleanScenes(scenes);
+    const result=await call('videoVoiceover',{voiceId:selectedVoice,lines:scenes.map(s=>s.spoken)});
+    if(key!==spokenKey())throw Error('The scenes changed during generation. Restore the spoken script before using this take.');
+    const bytes=Uint8Array.from(atob(result.audio),c=>c.charCodeAt(0)).buffer;
+    await attachVoice({bytes,key:spokenKey(),cues:result.cues,duration:result.duration});
+    invalidate();$('voiceStatus').textContent='Narration ready. Listen and preview before exporting.';
+  }catch(error){message(error.message)}
+  finally{button.disabled=$('videoVoice').disabled=false;button.textContent='Generate narration'}
+};
+$('videoExport').onclick=async()=>{
+  if(busy)return;
+  let timing;try{cleanScenes(scenes);timing=currentTiming()}catch(error){message(error.message);return}
+  stop();busy=true;
+  const source=clone(scenes),audioBuffer=voice?.audioBuffer,revision=version;
+  renderController=new AbortController();
+  $('videoStopExport').hidden=$('videoProgress').hidden=false;
+  $('videoExport').disabled=true;
+  // Keep edits frozen so exported frames always match the reviewed script.
+  for(const input of $('videoScenes').querySelectorAll('input,textarea,select,button'))input.disabled=true;
+  $('videoAdd').disabled=$('videoTemplate').disabled=$('videoGenerateVoice').disabled=$('videoAudio').disabled=true;
+  message('Exporting MP4. Keep this tab open.');
+  try{
+    cleanScenes(source);
+    rendered=await renderMp4($('videoCanvas'),source,timing,audioBuffer,{
+      signal:renderController.signal,progress:value=>{$('videoProgress').value=value}
+    });
+    if(revision!==version)throw Error('The video changed. Export again.');
+    if(outputUrl)URL.revokeObjectURL(outputUrl);
+    outputUrl=URL.createObjectURL(rendered);
+    $('videoResult').src=$('videoDownload').href=outputUrl;
+    $('videoDownload').download='ezzy-reel.mp4';
+    $('videoResult').hidden=$('videoDownload').hidden=false;
+    $('videoReview').disabled=false;
+    message('MP4 ready. Play the finished video before publishing or scheduling.');
+  }catch(error){rendered=null;message(error.message)}
+  finally{
+    busy=false;$('videoExport').disabled=false;$('videoStopExport').hidden=true;
+    $('videoAdd').disabled=$('videoTemplate').disabled=$('videoGenerateVoice').disabled=$('videoAudio').disabled=false;
+    sceneEditor();paint();
+  }
+};
+$('videoStopExport').onclick=()=>renderController?.abort();
+$('videoReview').onclick=()=>{
+  if(!rendered)return;
+  $('videoReview').disabled=true;
+  document.dispatchEvent(new CustomEvent('ezzy-video-ready',{detail:{
+    blob:rendered,caption:$('videoCaption').value,complete:()=>{$('videoReview').disabled=!rendered}
+  }}));
+};
+// IndexedDB keeps saved scripts and their voiceover together without localStorage's small size cap.
+function db(){
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open('ezzy_video_drafts',1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('drafts',{keyPath:'name'});
+    request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(Error('Video draft storage is unavailable.'));
+  });
+}
+async function drafts(operation,value){
+  const database=await db();
+  try{return await new Promise((resolve,reject)=>{
+    const transaction=database.transaction('drafts',operation==='all'?'readonly':'readwrite'),store=transaction.objectStore('drafts');
+    const request=operation==='all'?store.getAll():operation==='save'?store.put(value):store.delete(value);
+    let result;request.onsuccess=()=>{result=request.result};
+    transaction.oncomplete=()=>resolve(result);transaction.onerror=()=>reject(Error('Unable to save video drafts in this browser.'));
+  })}finally{database.close()}
+}
+let saved=[];
+async function menu(selected='intro'){
+  try{saved=await drafts('all')}catch{saved=[];message('Saved drafts are unavailable in this browser. You can still edit and export.')}
+  $('videoTemplate').replaceChildren();
+  const starters=document.createElement('optgroup');starters.label='Starter videos';
+  for(const item of videoTemplates)starters.append(new Option(item.name,item.id));
+  $('videoTemplate').append(starters);
+  if(saved.length){
+    const group=document.createElement('optgroup');group.label='Saved video drafts';
+    saved.forEach((item,index)=>group.append(new Option(item.name,'draft:'+index)));
+    $('videoTemplate').append(group);
+  }
+  $('videoTemplate').value=selected;$('videoDelete').hidden=!selected.startsWith('draft:');
+}
+$('videoTemplate').onchange=async()=>{
+  if(busy)return;
+  if(dirty && !confirm('Replace your unsaved video edits?')){$('videoTemplate').value=selectedTemplate;return}
+  stop();clearVoice();
+  try{
+    const id=$('videoTemplate').value;
+    if(id.startsWith('draft:')){
+      const item=saved[Number(id.slice(6))];scenes=clone(item.scenes);$('videoCaption').value=item.caption;
+      if(item.voice)await attachVoice(item.voice);
+      if(item.voiceId && ![...$('videoVoice').options].some(option=>option.value===item.voiceId))
+        $('videoVoice').add(new Option('Saved voice selection',item.voiceId));
+      $('videoVoice').value=item.voiceId || '';
+    }else{
+      scenes=clone(videoTemplates.find(item=>item.id===id).scenes);$('videoCaption').value='';
+    }
+    $('videoDelete').hidden=!id.startsWith('draft:');sceneEditor();invalidate();dirty=false;selectedTemplate=id;message('');
+  }catch(error){message(error.message)}
+};
+$('videoSave').onclick=async()=>{
+  if(busy)return;
+  const name=prompt('Video draft name',scenes[0]?.headline)?.trim();if(!name)return;
+  try{
+    cleanScenes(scenes);
+    if(saved.some(d=>d.name===name) && !confirm('Replace this saved video draft?'))return;
+    await drafts('save',{name,scenes:clone(scenes),caption:$('videoCaption').value,voiceId:$('videoVoice').value,
+      voice:voice?{bytes:voice.bytes,key:voice.key,cues:voice.cues,duration:voice.duration,type:voice.type}:null});
+    await menu();selectedTemplate='draft:'+saved.findIndex(item=>item.name===name);$('videoTemplate').value=selectedTemplate;$('videoDelete').hidden=false;dirty=false;
+    message('Video draft and narration saved in this browser.');
+  }catch(error){message(error.message)}
+};
+$('videoDelete').onclick=async()=>{
+  const item=saved[Number($('videoTemplate').value.slice(6))];
+  if(!item || !confirm('Delete this video draft?'))return;
+  try{await drafts('delete',item.name);await menu();selectedTemplate='intro';dirty=true;message('Saved draft deleted. Your current scene edits remain open.')}
+  catch(error){message(error.message)}
+};
+sceneEditor();
+document.fonts.ready.then(paint);
+menu().catch(error=>message(error.message));
+// Rendering helpers are also used by the explicit browser export regression test.
+window.EzzyVideo={renderMp4,drawVideoFrame,timeline,videoTemplates};
