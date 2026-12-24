@@ -55,3 +55,7 @@ Publish now for a Reel means queueing it for the next worker run. Scheduled Reel
 English narration requests set `language_code=en` and v3 stability to 1. New takes carry `english-stable-v1` metadata. Previously generated audio is preserved, with an older-settings notice when restored. Existing audio must be regenerated to use the new parameters.
 
 Only one audio/video element can play at a time in Social Studio. Preview, exported MP4, review dialog and queued media share that rule. Editing the scenes clears and pauses the previous export. Switching tabs and closing the review dialog stop their media. Narration is also downloadable independently for inspection.
+
+## Social text model
+
+Captions, hashtags and performance recommendations use `claude-sonnet-5-5` with a 650-token output limit. Video scene copy is still editable template content. Email Studio has its own separate model configuration. Changing the text model does not generate audio or publish posts.

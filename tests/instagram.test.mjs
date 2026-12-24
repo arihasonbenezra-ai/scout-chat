@@ -39,7 +39,10 @@ function setup(t) {
       files.set(key,Buffer.isBuffer(opts.body)?opts.body:JSON.parse(opts.body));
       return ok({});
     }
-    if(hostname==='api.anthropic.com') return ok({content:[{type:'text',text:'Draft caption #test'}]});
+    if(hostname==='api.anthropic.com'){
+      assert.equal(JSON.parse(opts.body).model,'claude-sonnet-5-5');
+      return ok({content:[{type:'text',text:'Draft caption #test'}]});
+    }
     if(pathname==='/v27.0/oauth/access_token') return ok({access_token:'secret-token'});
     if(pathname==='/access_token') return ok({access_token:'secret-token',expires_in:5184000});
     if(pathname.endsWith('/me/assigned_instagram_accounts')) return ok({data:[{id:'456',username:'demo'}]});
