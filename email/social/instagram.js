@@ -1,0 +1,246 @@
+(() => {
+  const $=byId;
+  const draftKey='ezzy_social_drafts_v1', stateKey='ezzy_instagram_signin';
+  let account={}, report={}, pendingPost, publishing=false, editVersion=0;
+  const captions=new Map();
+  const notice=text=>{$('igNotice').textContent=text};
+  async function call(op,params={}) {
+    const response=await fetch('/api/admin',{
+      method:'POST',headers:{'Content-Type':'application/json','x-admin-session':localStorage.getItem('ezzy_admin_session') || ''},
+      body:JSON.stringify({action:'instagram',op,...params})
+    });
+    const result=await response.json();
+    if (!response.ok) throw Error(result.error || 'Request failed.');
+    return result;
+  }
+  function action(id,task) {
+    $(id).onclick=async()=>{
+      notice('');
+      const button=$(id), label=button.textContent;
+      button.disabled=true;
+      button.textContent='Working…';
+      try {await task()}
+      catch(error){notice(error.message || 'Check your connection and try again.')}
+      finally {button.textContent=label;button.disabled=false;controls()}
+    };
+  }
+  function panel(name) {
+    for(const tab of document.querySelectorAll('[data-panel]')){
+      const selected=tab.dataset.panel===name;
+      tab.setAttribute('aria-pressed',String(selected));
+      $(tab.dataset.panel).hidden=!selected;
+    }
+    if(name==='library') library();
+  }
+  for(const tab of document.querySelectorAll('[data-panel]')) tab.onclick=()=>panel(tab.dataset.panel);
+  function controls() {
+    const ready=account.id && !account.expired;
+    $('connect').hidden=!account.configured || !!ready;
+    $('disconnect').hidden=!account.id || account.managed;
+    $('sync').hidden=!ready;
+    const story=$('format').value==='1920';
+    $('review').disabled=!ready || story || publishing;
+    $('publishHint').textContent=story?'Story format is download only. Choose Feed or Square to publish.':
+      ready?'You’ll confirm the image, caption and account before publishing.':'Connect Instagram to publish. You can still save drafts and download PNGs.';
+    $('recommend').disabled=!(report.posts?.filter(p=>p.engagement!=null).length>=2) || $('recommend').textContent==='Working…';
+  }
+  async function status() {
+    account=await call('status');
+    $('igAccount').textContent=account.id?'Instagram · @'+account.username+(account.expired?' · Access expired':''):
+      account.configured?'Instagram · Not connected':'Instagram setup needed. Connect the account through the server configuration.';
+    controls();
+    display(account.id ? await call('latest') : {});
+    if(account.id && !report.at) notice('Sync now to import posts and insights.');
+  }
+  action('connect',async()=>{
+    if(!confirm('Continue to Instagram? Save any unsaved edits as a draft first.')) return;
+    const {state,url}=await call('begin');
+    sessionStorage.setItem(stateKey,state);
+    window.top.location.href=url;
+  });
+  action('disconnect',async()=>{
+    if(!confirm('Remove the saved connection for @'+account.username+'? Historical snapshots will be retained.')) return;
+    await call('disconnect',{accountId:account.id});
+    await status();
+  });
+  action('sync',async()=>{
+    display(await call('sync'));
+    notice('Instagram synced. Open Insights to view the latest results.');
+  });
+  async function init(){
+    const url=new URL(parent.location.href);
+    const params=url.searchParams;
+    if(params.has('code') || params.has('error')){
+      parent.history.replaceState(null,'',url.pathname);
+      const expected=sessionStorage.getItem(stateKey);
+      sessionStorage.removeItem(stateKey);
+      if(!expected || params.get('state')!==expected || !params.get('code')){
+        notice('Sign-in canceled or expired. Connect Instagram again.');
+      } else {
+        await call('connect',{state:expected,code:params.get('code')});
+        notice('Connected. Sync now to import posts and insights.');
+      }
+    }
+    await status();
+  }
+
+  function node(tag,text) {
+    const el=document.createElement(tag);
+    el.textContent=text;
+    return el;
+  }
+  function readDrafts() {
+    const data=JSON.parse(localStorage.getItem(draftKey) || '[]');
+    if(!Array.isArray(data)) throw Error('Unable to read saved drafts.');
+    return data;
+  }
+  function library() {
+    const list=$('localDrafts');
+    list.replaceChildren();
+    try {
+      for(const draft of readDrafts()){
+        const row=node('div','');
+        row.className='entry';
+        const open=node('button','Edit'), remove=node('button','Delete');
+        open.onclick=()=>{
+          if(!confirm('Open this draft and replace your current edits?')) return;
+          picker.value=draft.template;
+          $('format').value=draft.format;
+          drafts.set(draft.template,draft.values);
+          captions.set(draft.template,draft.caption);
+          picker.dispatchEvent(new Event('change'));
+          panel('create');
+        };
+        remove.onclick=()=>{
+          if(!confirm('Delete this saved draft?')) return;
+          localStorage.setItem(draftKey,JSON.stringify(readDrafts().filter(item=>item.id!==draft.id)));
+          library();
+        };
+        row.append(node('span',draft.name),open,remove);
+        list.append(row);
+      }
+      if(!list.children.length) list.append(node('p','No saved drafts yet.'));
+    } catch {notice('Draft storage is unavailable in this browser.')}
+  }
+  action('savePost',()=>{
+    render();
+    const name=prompt('Draft name',$('headline').value.replaceAll('\n',' ') || posts[current].title)?.trim();
+    if(!name) return;
+    const saved=readDrafts();
+    if(saved.some(item=>item.name===name) && !confirm('Replace this saved draft?')) return;
+    const item={id:crypto.randomUUID(),name,template:current,format:$('format').value,
+      values:drafts.get(current),caption:$('caption').value};
+    localStorage.setItem(draftKey,JSON.stringify([item,...saved.filter(d=>d.name!==name)]));
+    notice('Draft saved in this browser.');
+  });
+  picker.addEventListener('change',()=>{
+    editVersion++;
+    $('caption').value=captions.get(current) || '';
+    controls();
+  });
+  $('create').addEventListener('input',()=>{
+    editVersion++;
+    captions.set(current,$('caption').value);
+    controls();
+  });
+  action('aiCaption',async()=>{
+    if($('caption').value && !confirm('Replace your current caption?')) return;
+    render();
+    const version=editVersion;
+    const {text}=await call('caption',{copy:$('out').alt});
+    if(version!==editVersion) return notice('The post changed. Generate a fresh caption.');
+    $('caption').value=text.slice(0,2200);
+    captions.set(current,$('caption').value);
+  });
+  $('review').onclick=()=>{
+    render();
+    if($('error').textContent || canvas.height===1920 || !account.id) return notice('Check the artwork and feed format.');
+    pendingPost={image:canvas.toDataURL('image/jpeg',0.94),caption:$('caption').value,accountId:account.id};
+    $('destination').textContent='Publish to @'+account.username+'?';
+    $('finalImage').src=pendingPost.image;
+    $('finalCaption').textContent=pendingPost.caption || 'No caption';
+    $('confirmPost').showModal();
+  };
+  $('cancelPost').onclick=()=>$('confirmPost').close();
+  action('publish',async()=>{
+    if(!pendingPost || publishing || !$('confirmPost').open) return;
+    publishing=true;
+    controls();
+    $('confirmPost').close();
+    notice('Publishing to Instagram…');
+    try {
+      const result=await call('publish',{...pendingPost,confirmed:true});
+      notice('Published to Instagram (ID '+result.published+'). Sync to update the library.');
+    } catch(error) {
+      notice(error.message+' Check Instagram before trying again.');
+    } finally {pendingPost=null;publishing=false}
+  });
+
+  const number=value=>Number.isFinite(value)?value.toLocaleString():'—';
+  function postLink(post) {
+    const title=post.caption?.slice(0,90) || post.media_product_type || 'Instagram post';
+    if(!/^https:\/\/(www\.)?instagram\.com\//i.test(post.permalink)) return node('span',title);
+    const link=node('a',title);
+    link.href=post.permalink;
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+    return link;
+  }
+  function table(id,headings,rows) {
+    const grid=document.createElement('table');
+    for(const [i,row] of [headings,...rows].entries()){
+      const tr=grid.insertRow();
+      for(const value of row){
+        const cell=document.createElement(i?'td':'th');
+        cell.append(value);
+        tr.append(cell);
+      }
+    }
+    $(id).replaceChildren(grid);
+  }
+  function display(data) {
+    report=data;
+    controls();
+    const {posts=[],summary={},trend=[],countries=[]}=data;
+    $('advice').textContent=report.posts?.filter(p=>p.engagement!=null).length>=2?'':'Sync at least two posts with engagement data to get started.';
+    $('asOf').textContent=data.at?'Last seven days · Synced '+new Date(data.at).toLocaleString():
+      'Connect Instagram and sync to see results.';
+    if(data.at && posts.some(post=>post.unavailable)) $('asOf').textContent+=' · Some post insights unavailable';
+    $('published').replaceChildren();
+    if(!posts.length) $('published').append(node('p','No published posts synced.'));
+    for(const post of posts){
+      const row=node('div','');
+      row.className='entry';
+      row.append(postLink(post),node('small',new Date(post.timestamp).toLocaleDateString()));
+      $('published').append(row);
+    }
+    $('stats').replaceChildren();
+    const weekAgo=trend.find(item=>item.date===new Date((data.at || Date.now())-7*86400000).toISOString().slice(0,10));
+    const stats={'Followers at sync':summary.followers,'Follower change':summary.followers-weekAgo?.followers,
+      'Reach':summary.reach,'Views':summary.views,'Interactions':summary.total_interactions,'Contact taps':summary.profile_links_taps};
+    for(const [label,value] of Object.entries(stats)){
+      const card=node('div',label);
+      card.append(node('strong',number(value)));
+      $('stats').append(card);
+    }
+    $('countries').textContent=countries.length?'Top follower countries · '+countries.map(c=>c.country+' '+number(c.count)).join(' · '):
+      'Follower locations appear when Instagram provides demographic data.';
+    table('postTable',['Post','Reach','Views','Likes','Comments','Saves','Shares','Profile visits','Engagement'],
+      [...posts].sort((a,b)=>(b.engagement??-1)-(a.engagement??-1)).map(p=>[postLink(p),
+        ...[p.reach,p.views,p.like_count,p.comments_count,p.saved,p.shares,p.profile_visits].map(number),
+        p.engagement==null?'—':p.engagement+'%']));
+    table('history',['Date','Followers','Reach','Views','Interactions','Contact taps'],
+      [...trend].reverse().map(s=>[s.date,...[s.followers,s.reach,s.views,s.total_interactions,s.profile_links_taps].map(number)]));
+  }
+  action('recommend',async()=>{
+    $('advice').textContent=(await call('recommend')).text;
+  });
+  controls();
+  init().catch(error=>{
+    notice(error.message);
+    if(!account.id){
+      $('igAccount').textContent='Instagram unavailable';
+      $('connect').hidden=false;
+    }
+  });
+})();

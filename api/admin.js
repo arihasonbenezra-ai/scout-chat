@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import login from './_admin-login.js';
 import grant, { sessionExpiry } from './_admin-grant.js';
 
+import instagram from './_instagram.js';
 import draftEmail from './_draft-email.js';
 
 const pages = new Map([
@@ -16,12 +17,17 @@ const pages = new Map([
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
+  if (req.method === 'GET' && process.env.CRON_SECRET &&
+      req.headers?.authorization === 'Bearer '+process.env.CRON_SECRET) {
+    return instagram({op:'cron'},null,res);
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const { action, tool } = req.body || {};
   if (action === 'login') return login(req, res);
   if (action === 'grant') return grant(req, res);
   const expiresAt = sessionExpiry(req.headers?.['x-admin-session']);
   if (!expiresAt) return res.status(401).json({ error: 'Unauthorized' });
+  if (action === 'instagram' && req.body.op !== 'cron') return instagram(req.body,req.headers['x-admin-session'],res);
   if (action === 'draftEmail') return draftEmail(req.body.prompt, res);
   if (action === 'session') return res.status(200).json({ ok: true, expiresAt });
   if (action !== 'tool' || !pages.has(tool)) return res.status(400).json({ error: 'Unknown admin tool' });

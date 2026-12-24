@@ -3,16 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex,nofollow">
   <link rel="icon" type="image/svg+xml" href="../../favicon.svg">
   <base target="_top">
   <title>Post editor · Ezzy</title>
   <link rel="stylesheet" href="studio.css?v=331b175a">
+  <link rel="stylesheet" href="instagram.css?v=1">
 </head>
 <body>
   <header><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"></svg>Ezzy.</a>
     <a href="index.html">← All templates</a></header>
-  <main class="editor">
+  <nav aria-label="Social Studio">
+    <button data-panel="create" aria-pressed="true">Create</button>
+    <button data-panel="library">Library</button>
+    <button data-panel="insights">Insights</button>
+    <button data-panel="ideas">Recommendations</button>
+  </nav>
+  <div class="igbar">
+    <span id="igAccount">Checking Instagram…</span>
+    <button id="connect" hidden>Connect Instagram</button>
+    <button id="disconnect" hidden>Disconnect</button>
+    <button id="sync" hidden>Sync now</button>
+  </div>
+  <p id="igNotice" role="status"></p>
+  <main id="create" class="editor">
     <section>
       <h1>Make a post</h1>
       <label>Template<select id="post"></select></label>
@@ -36,6 +51,13 @@
       <label id="extra"><span id="prompt"></span><textarea id="before" rows="2"></textarea></label>
       <label><span id="detail"></span><textarea id="body" rows="3"></textarea></label>
       <label>Button text<input id="button" maxlength="30" placeholder="Optional"></label>
+      <label>Instagram caption<textarea id="caption" rows="5" maxlength="2200" placeholder="Write a caption or generate one from the artwork."></textarea></label>
+      <div class="igbar">
+        <button id="aiCaption">Draft caption &amp; hashtags</button>
+        <button id="savePost">Save draft</button>
+      </div>
+      <button id="review" class="button" disabled>Review &amp; publish</button>
+      <p id="publishHint"></p>
     </section>
     <section class="preview" aria-label="Post preview">
       <canvas id="c" hidden width="1080" height="1350"></canvas>
@@ -45,9 +67,42 @@
       <p>On mobile, press and hold the preview to save it.</p>
     </section>
   </main>
+  <section id="library" class="panel" hidden>
+    <h2>Saved drafts</h2>
+    <p>Drafts stay in this browser. Save before leaving the editor.</p>
+    <div id="localDrafts"></div>
+    <h2>Published on Instagram</h2>
+    <p>Latest 12 posts from the connected account.</p>
+    <div id="published"></div>
+  </section>
+  <section id="insights" class="panel" hidden>
+    <h2>Instagram Insights</h2>
+    <p id="asOf">Connect Instagram and sync to see results.</p>
+    <div id="stats"></div>
+    <p id="countries"></p>
+    <h3>Recent posts</h3>
+    <p>Lifetime results, ranked by engagement. Engagement is likes, comments, saves and shares divided by reach. A dash means data is unavailable.</p>
+    <div id="postTable" class="scroll"></div>
+    <h3>Daily history</h3>
+    <p>One snapshot per UTC day. Each row shows the follower count and rolling seven-day totals. Follower change compares snapshots seven days apart. Contact taps include calls, email, texts and directions.</p>
+    <div id="history" class="scroll"></div>
+  </section>
+  <section id="ideas" class="panel" hidden>
+    <h2>What to try next</h2>
+    <p>Compare your recent posts and get two experiments based on their performance. This sends synced post captions and metrics to Claude.</p>
+    <button id="recommend" class="button" disabled>Generate recommendations</button>
+    <p id="advice"></p>
+  </section>
+  <dialog id="confirmPost">
+    <h3 id="destination"></h3>
+    <img id="finalImage" alt="Final Instagram artwork">
+    <p id="finalCaption"></p>
+    <div class="igbar"><button id="cancelPost">Back to editing</button><button class="button" id="publish">Publish now</button></div>
+  </dialog>
   <script src="../../js/face.js"></script>
   <script src="posts.js"></script>
   <script src="draw.js"></script>
   <script src="editor.js?v=97981903"></script>
+  <script src="instagram.js?v=1"></script>
 </body>
 </html>

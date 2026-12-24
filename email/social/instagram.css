@@ -1,0 +1,32 @@
+nav,.igbar,.entry{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+nav{border-bottom:1px solid #e9e6e2;gap:8px 22px}
+button{font:500 14px Geist,Arial,sans-serif;padding:10px 14px;border:1px solid #d9d6d2;border-radius:8px;background:white;color:#252422;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+button:not(.button):hover{background:#faf3f0}
+nav button{border:none;background:none;padding:10px 0;border-radius:0;color:#65615c;border-bottom:3px solid transparent}
+nav [aria-pressed=true]{border-color:#f26b5e;color:#252422}
+.igbar{margin:14px 0;font-size:14px}
+#igAccount{margin-right:auto;color:#65615c}
+#igNotice:not(:empty){position:sticky;top:5px;background:#faf3f0;color:#87362c;border-radius:10px;padding:12px 16px;z-index:3}
+#igNotice:empty{display:none}
+#publishHint{font-size:14px}
+.panel{margin:34px auto;max-width:1050px}
+.panel h2{margin:32px 0 12px}
+.panel h3{margin:32px 0 0}
+.entry{padding:16px 0;border-bottom:1px solid #e9e6e2}
+.entry span,.entry a{flex:1;overflow-wrap:anywhere;min-width:140px}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin-top:22px}
+#stats div,#advice:not(:empty){background:white;border:1px solid #e9e6e2;border-radius:14px;padding:18px;color:#65615c;font-size:14px}
+#stats strong{display:block;font-size:28px;letter-spacing:-.04em;color:#252422;font-weight:500}
+.scroll{overflow:auto;max-height:520px;margin-top:14px;border-radius:12px;border:1px solid #e9e6e2}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{text-align:right;padding:13px 10px;white-space:nowrap;border-bottom:1px solid #e9e6e2}
+th{background:#faf3f0;font-weight:500;position:sticky;top:0}
+td:first-child,th:first-child{text-align:left}
+#postTable td:first-child{min-width:190px;max-width:300px;white-space:normal;overflow-wrap:anywhere}
+#recommend{margin-top:20px}
+#finalCaption,#advice{white-space:pre-wrap;overflow-wrap:anywhere}
+dialog{width:min(480px,95vw);padding:22px;border:0;border-radius:16px;color:#252422}
+dialog::backdrop{background:#25242288}
+#finalImage{max-height:42vh;width:auto;max-width:100%;margin:auto}
+dialog .igbar{justify-content:space-between;margin-bottom:0}
