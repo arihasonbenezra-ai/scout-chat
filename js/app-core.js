@@ -331,12 +331,24 @@ async function startMode(modeId,modeTitle){
   
   if(epoch!==chatEpoch)return;
   isSending=false; updateSendBtnState();
+  if(modeId==='practice' && EzzyLimits.exhausted(modeId)){
+    MODE='trainer';
+    EzzyLimits.show('practice',true);
+    syncMicBtn();
+    return;
+  }
   if(restored){ syncMicBtn(); return; }
   
   if(modeId==='resume'){
     MODE='resume';
     RESUME_STAGE='awaiting_resume';
     RESUME_TEXT='';JD_TEXT='';updateSendBtnState();
+    if(EzzyLimits.exhausted('resume')){
+      resumeDropDismissed=true;
+      updateDropZoneVisibility();
+      EzzyLimits.show('resume',true);
+      return;
+    }
     addMsg('bot','Paste your resume below. Plain text is fine, formatting will be ignored.');
     return;
   }
@@ -592,6 +604,7 @@ function researchAskAgain(){
 }
 
 function handleSendText(text){
+  if(EzzyLimits.paused())return;
   speakStop();
   text=text.trim();if(!text)return;
   if(VOICE.listening) voiceStop();
@@ -643,7 +656,7 @@ function handleSendText(text){
     return;
   }
   if(MODE==='resume'){
-    addMsg('user',text);
+    var userBubble=addMsg('user',text);
     if(RESUME_STAGE==='awaiting_resume'){
       RESUME_TEXT=text;
       RESUME_STAGE='awaiting_jd';updateSendBtnState();
@@ -669,7 +682,7 @@ function handleSendText(text){
       if(TARGET_HINT){
         var parsed = parseTargetHint(TARGET_HINT);
         defaultTargetFromRole(parsed.role);
-        addMsg('bot','Got it - I\'ll review for ' + (parsed.company ? parsed.role + ' roles at ' + parsed.company : parsed.role + ' roles') + '. I haven\'t seen the actual posting, so this is based on what those roles usually ask for. Paste the real posting any time and I\'ll check you against its exact requirements.');
+        var confirmation=addMsg('bot','Got it - I\'ll review for ' + (parsed.company ? parsed.role + ' roles at ' + parsed.company : parsed.role + ' roles') + '. I haven\'t seen the actual posting, so this is based on what those roles usually ask for. Paste the real posting any time and I\'ll check you against its exact requirements.');
       }
       convoHistory=[{role:'user',content:buildResumeFirstMessage(RESUME_TEXT, JD_TEXT, TARGET_HINT)}];
       isSending=true;updateSendBtnState();
@@ -683,7 +696,7 @@ function handleSendText(text){
         // The requirement-by-requirement match only makes sense against a
         // real posting; against a typed target it would be invented.
         if(JD_TEXT) runGapAnalysis(RESUME_TEXT, JD_TEXT);
-      });
+      },{text:text,bubble:userBubble,confirmation:confirmation});
     } else {
       convoHistory.push({role:'user',content:text});
       saveMessage('user', text);
@@ -700,9 +713,10 @@ function handleSendText(text){
       });
     }
   } else if(MODE==='trainer'){
-    addMsg('user',text);
+    var answer=addMsg('user',text);
     convoHistory.push({role:'user',content:text});
-      saveMessage('user', text);
+    // A rejected practice answer is still a draft, not a completed turn.
+    if(TRAINER_MODE!=='practice')saveMessage('user',text);
     window._pendingVoice = spoken; // read once by callClaudeStream
     isSending=true;updateSendBtnState();showTyping();
     streamBotReply(convoHistory.slice(),function(reply){
@@ -714,7 +728,7 @@ function handleSendText(text){
       if(isPrepSetComplete(reply)){
         Promise.resolve(saved).then(archiveCompletedPrepSession);
       }
-    });
+    },TRAINER_MODE==='practice'?{text:text,bubble:answer}:null);
   }
 }
 
@@ -801,9 +815,9 @@ function resumeGatedRetryIfAny(){
     addMsg('user', RESUME_TEXT);
     if(JD_TEXT || TARGET_HINT){
       addMsg('bot','Got it. Now paste the job description you\'re targeting.');
-      addMsg('user', JD_TEXT || TARGET_HINT);
+      var retryBubble=addMsg('user', JD_TEXT || TARGET_HINT);
     } else {
-      addMsg('user',"I don't have a specific job in mind");
+      retryBubble=addMsg('user',"I don't have a specific job in mind");
     }
 
     convoHistory=[{role:'user',content:buildResumeFirstMessage(RESUME_TEXT, JD_TEXT, TARGET_HINT)}];
@@ -815,7 +829,7 @@ function resumeGatedRetryIfAny(){
       appendDownloadButton();
       extractCareerClaims(RESUME_TEXT, JD_TEXT);
       if(JD_TEXT) runGapAnalysis(RESUME_TEXT, JD_TEXT);
-    });
+    },{bubble:retryBubble,text:JD_TEXT||TARGET_HINT});
   } else if(stash.mode === 'practice'){
     startMode('practice','Practice Q&A');
   }
@@ -828,16 +842,12 @@ function showUpgradeGateMessage(errorCode, detail){
   if(errorCode === 'prep_mode_requires_job_search'){
     var modeLabel = FREE_MODE_LABEL[detail && detail.mode] || 'This mode';
     addMsg('bot',modeLabel+' is part of the Career plan. It unlocks in-depth interview prep, full resume reviews against the job you want, roles matched to you, and a recruiter to talk any opportunity through with.');
-  } else if(errorCode === 'free_prep_limit_reached'){
-    addMsg('bot','You’ve reached the free Practice Q&A limit. Career includes ongoing practice, STAR coaching and mock interviews.');
-  } else if(errorCode === 'free_resume_limit_reached'){
-    addMsg('bot','You’ve used your free resume review. Get one full review for $9.99 or choose Career for ongoing help.');
   } else if(errorCode === 'research_requires_job_search'){
     addMsg('bot','Company Research is part of the Career plan. Upgrade to unlock it.');
   } else {
     addMsg('bot','Upgrade to unlock this.');
   }
-  openPricingModal(errorCode==='free_resume_limit_reached' ? 'resume' : 'career');
+  openPricingModal('career');
 }
 
 async function callClaudeWithSearch(messages,cb){
@@ -945,7 +955,7 @@ async function speakPump(){
   try{ await a.play(); }catch(e){ if(gen !== SPEAK.gen) return; SPEAK.playing = false; speakPump(); }
 }
 
-function streamBotReply(messages,afterDone){
+function streamBotReply(messages,afterDone,pending){
   var bubbleNode=null;var fullText='';
   speakStop(); SPEAK.spoken = 0;
   callClaudeStream(messages,function(deltaText,fullSoFar){
@@ -953,14 +963,31 @@ function streamBotReply(messages,afterDone){
     fullText=fullSoFar;
     setBubbleText(bubbleNode,fullSoFar);
     speakFeed(spokenInterview(fullSoFar));
-  },function(gatedBySignup){
+  },function(gatedBySignup,limit,blocked){
     isSending=false;updateSendBtnState();
     hideTyping();
     if(gatedBySignup){
       // No real reply happened - stash the retry and skip afterDone
       // entirely rather than firing it with an empty reply, which would
       // push a bogus empty turn into the conversation history.
-      pendingGatedRetry={messages:messages,afterDone:afterDone};
+      pendingGatedRetry={messages:messages,afterDone:afterDone,pending:pending};
+      return;
+    }
+    if(blocked){
+      if(MODE==='resume'){
+        RESUME_STAGE='awaiting_jd';
+        convoHistory=[];
+      }else if(pending){
+        convoHistory.pop();
+      }
+      pending?.bubble?.remove();
+      pending?.confirmation?.remove();
+      EzzyLimits.restoreDraft(pending?.text);
+      if(limit)EzzyLimits.show(limit,true);
+      else{
+        addMsg('bot','I couldn’t check your free allowance. Please try again in a moment.');
+        if(MODE==='resume')appendSkipJDButton();
+      }
       return;
     }
     // Errored or gated: callClaudeStream already told the user. Never hand
@@ -971,7 +998,8 @@ function streamBotReply(messages,afterDone){
     speakFlush(spokenInterview(fullText));
     if(afterDone)afterDone(fullText);
     maybeOfferLearned();
-  });
+    if(limit)EzzyLimits.show(limit,false);
+  },pending);
 }
 
 // What Ezzy learned about what you want, from your own words in a
@@ -1014,7 +1042,7 @@ async function saveLearned(btn, field){
   }catch(e){ btn.disabled = false; var sp = card.querySelector('span'); if(sp) sp.textContent = 'Could not save that just now.'; }
 }
 
-async function callClaudeStream(messages,onChunk,onDone){
+async function callClaudeStream(messages,onChunk,onDone,pending){
   var epoch=chatEpoch;
   try{
     var headers={'Content-Type':'application/json'};
@@ -1043,6 +1071,7 @@ async function callClaudeStream(messages,onChunk,onDone){
     if(res.status===403){
       var gateBody=await res.json().catch(function(){return {};});
       if(epoch!==chatEpoch)return;
+      if(gateBody.error==='free_resume_limit_reached')return onDone(false,'resume',true);
       showUpgradeGateMessage(gateBody.error, gateBody);
       if(onDone)onDone();
       return;
@@ -1050,8 +1079,8 @@ async function callClaudeStream(messages,onChunk,onDone){
     if(res.status===429){
       var limitBody=await res.json().catch(function(){return {};});
       if(epoch!==chatEpoch)return;
-      if(limitBody.error==='free_prep_limit_reached') showUpgradeGateMessage(limitBody.error, limitBody);
-      else if(limitBody.error==='anon_global_limit_reached') showAnonGlobalLimitMessage();
+      if(limitBody.error==='free_prep_limit_reached')return onDone(false,'practice',true);
+      if(limitBody.error==='anon_global_limit_reached') showAnonGlobalLimitMessage();
       else showAnonLimitMessage();
       if(onDone)onDone();
       return;
@@ -1060,10 +1089,13 @@ async function callClaudeStream(messages,onChunk,onDone){
       var errBody=await res.json().catch(function(){return {};});
       if(epoch!==chatEpoch)return;
       hideTyping();
+      if(errBody.error==='usage_unavailable')return onDone(false,null,true);
       addMsg('bot',streamErrorMessage(errBody));
       if(onDone)onDone();
       return;
     }
+    var limit=res.headers.get('X-Ezzy-Free-Limit');
+    var saving=currentModeKey()==='practice' && pending ? saveMessage('user',pending.text) : null;
     var reader=res.body.getReader();
     var decoder=new TextDecoder();
     var fullText='';var buffer='';var streamError=null;
@@ -1098,7 +1130,9 @@ async function callClaudeStream(messages,onChunk,onDone){
       hideTyping();
       addMsg('bot',streamErrorMessage(streamError));
     }
-    if(onDone)onDone();
+    if(saving)await saving;
+    if(epoch!==chatEpoch)return;
+    onDone(false,streamError?null:limit);
   }catch(e){
     if(epoch!==chatEpoch)return;
     hideTyping();
@@ -1123,8 +1157,14 @@ function appendDownloadButton(){
   btn.onclick=downloadFeedbackPDF;
   msgEl.appendChild(btn);
 
+  if(EzzyLimits.exhausted('resume')){
+    if(!msgEl.querySelector('.free-limit'))EzzyLimits.show('resume',false);
+    mountDiscovery();
+    scrollMain();
+    return;
+  }
   var newBtn=document.createElement('button');
-  newBtn.className='new-review-btn';
+  newBtn.className='new-review-btn restart-review';
   newBtn.textContent='Start a new review';
   newBtn.onclick=startNewResumeReview;
   msgEl.appendChild(newBtn);
@@ -1164,7 +1204,7 @@ function removeSkipJDButton(){
 // too, since there's no real requirement list to check the resume against).
 function skipJobDescription(){
   removeSkipJDButton();
-  addMsg('user',"I don't have a specific job in mind");
+  var skipBubble=addMsg('user',"I don't have a specific job in mind");
   RESUME_STAGE='feedback_given';
   window.RESUME_STAGE=RESUME_STAGE;
   JD_TEXT=null; window.JD_TEXT=null; TARGET_HINT=null; window.TARGET_HINT=null;
@@ -1178,7 +1218,7 @@ function skipJobDescription(){
     saveMessage('assistant', reply);
     appendDownloadButton();
     extractCareerClaims(RESUME_TEXT, null);
-  });
+  },{bubble:skipBubble});
 }
 
 // Resume Feedback keeps exactly one conversation per account - re-entering
@@ -1250,7 +1290,8 @@ async function archiveCompletedPrepSession(){
   again.className='dash-btn primary';
   again.textContent=mode==='mock'?'Start another mock':'Start another set';
   again.onclick=()=>startNewPrepSession();
-  actions.append(review,again);
+  actions.append(review);
+  if(!EzzyLimits.exhausted(mode))actions.append(again);
   msgEl.appendChild(actions);
   scrollMain();
   // This set was prep for a real role: point back at its record.
@@ -1274,11 +1315,9 @@ var PREP_SET_SIZE = { practice: 5, star: 5, mock: 6 };
 window._prepMeta = { restart_count: 0, answer_count: 0 };
 function startOverAvailable(){
   var modeId = TRAINER_MODE || window.TRAINER_MODE;
-  // Always available in a prep mode. Restarts are counted on the
-  // conversation, not prevented: nobody gets trapped in a session, and a
-  // pattern of restarting past hard questions is visible rather than
-  // blocked (Ari, 2026-11-21).
-  return modeId==='practice'||modeId==='star'||modeId==='mock';
+  // A new set requires another practice reply. Keep completed work visible
+  // when restarting would immediately hit the same limit.
+  return (modeId==='practice'&&!EzzyLimits.exhausted(modeId))||modeId==='star'||modeId==='mock';
 }
 function refreshStartOverRow(){
   var btn=document.getElementById('startOverBtn');

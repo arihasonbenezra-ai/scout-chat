@@ -227,6 +227,6 @@ function onAuthSuccess(user){
     pendingGatedRetry=null;
     isSending=true;updateSendBtnState();
     showTyping();
-    streamBotReply(retry.messages, retry.afterDone);
+    streamBotReply(retry.messages, retry.afterDone, retry.pending);
   }
 }

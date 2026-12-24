@@ -60,6 +60,12 @@ The app shell tops out at 1120px and Chat at 840px. Keep 8–10px between contro
 - Keep loading, empty, denial, unavailable and error states actionable. Never imply a save or external action succeeded until confirmed.
 - Product access is enforced by the server. The visual system does not grant access. The standalone prototype uses illustrative data and is excluded from production.
 
+## When a free allowance ends
+
+Place a single `.ez-card.free-limit` after the final included response. Name the allowance and keep the conversation readable. Use **Explore My Career** as the primary action and **View plans and pricing** as the secondary action. Only open plans on request. Keep the draft in place through tab switches and closing pricing. Use a goal for personalization only when the person confirmed it. Keep the empty dashboard useful with goal setting and role search.
+
+A free resume review includes follow-up questions on the existing review. A new review is a separate action. Treat a failed usage check as a retryable error and keep the user's draft.
+
 ## Standalone gallery
 
 Use `node evals/build-design.mjs` to export the gallery. Open `index.html` in the directory printed by the command. The export includes the page, the SVG mark, the shared styles and the expression script. Keep internal documentation, account code and app data outside the gallery. Rebuild it whenever shared styles or examples change. The local guide at `http://127.0.0.1:8083/` always reads the current source files.

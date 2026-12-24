@@ -41,6 +41,7 @@ const sessionStub=()=>{
  const p=await browser.newPage({deviceScaleFactor:0.72,reducedMotion:'reduce'});
  p.setDefaultTimeout(2500);
  const errors=[],calls=[];
+ let nextLimit=null;
  p.on('pageerror',err=>{console.error(err);errors.push(err.message)});
  await p.route('**/*',r=>{
   const u=new URL(r.request().url());
@@ -51,7 +52,12 @@ const sessionStub=()=>{
   if(u.pathname==='/api/chat'){
    const req=r.request().postDataJSON();
    calls.push(req);
-   return r.fulfill({contentType:'text/event-stream',body:'data: '+JSON.stringify({type:'content_block_delta',delta:{text:'Tell me about a time you improved a process.'}})+'\n\n'});
+   const limit=nextLimit;
+   nextLimit=null;
+   if(limit?.error)return r.fulfill({status:limit.status,json:{error:limit.error}});
+   const headers=limit?{'X-Ezzy-Free-Limit':limit}:{};
+   const text=limit==='practice'?'“I trained six new hires” gives the interviewer a clear sense of scale. Add one example of something they could do on their own after your training.':'Tell me about a time you improved a process.';
+   return r.fulfill({headers,contentType:'text/event-stream',body:'data: '+JSON.stringify({type:'content_block_delta',delta:{text}})+'\n\n'});
   }
   return r.fulfill({json:{}});
  });
@@ -127,6 +133,116 @@ const sessionStub=()=>{
   await click('.choice-pill');await wait();
   assert.equal(calls.at(-1).role,'Software Engineer');
   assert.equal(calls.at(-1).focus,null);
+ }
+ // Use fresh sessions so practice and review counters cannot leak across accounts.
+ for(const width of [1360,375,320,768]){
+  console.log('Checking limits',width);
+  await p.setViewportSize({width,height:width>800?900:810});
+  const fresh=async()=>{
+   await p.goto('https://local.test/index.html');
+   await p.evaluate(()=>login('free'));
+  };
+  const panel=p.locator('.free-limit');
+  const pricing=p.locator('#pricingOverlay');
+  await fresh();
+  await p.evaluate(()=>dashStartMode('Manager','practice','Practice Q&A'));
+  await wait();
+  assert.equal(await panel.count(),0);
+  nextLimit='practice';
+  await p.fill('#input','I trained six new hires.');await click('#sendBtn');await wait();
+  assert.equal(await panel.count(),1);
+  assert.equal(await p.locator('.msg-bot-row').count(),2);
+  assert.equal(await pricing.isVisible(),false);
+  assert.equal(await p.evaluate(()=>records.messages.filter(r=>r.role==='user').length),1);
+  assert.match(await panel.innerText(),/good start, Ari/);
+  await shot('limit'+width);
+  const before=calls.length;
+  await p.fill('#input','Keep this draft');await p.press('#input','Enter');
+  assert.equal(calls.length,before);
+  await click('.free-limit .primary');
+  await p.waitForSelector('#dashBody .up-next');
+  assert.match(await p.innerText('#dashBody'),/Free preview/i);
+  assert.match(await p.innerText('#dashBody'),/Team leadership/);
+  assert.equal(await pricing.isVisible(),false);
+  await shot('preview'+width);
+  await click('#dashBody button:has-text("Back to Chat")');
+  assert.equal(await p.inputValue('#input'),'Keep this draft');
+  await click('.free-limit button:has-text("View plans")');
+  assert(await pricing.isVisible());
+  assert.match(await p.innerText('#pricingTitle'),/practic/);
+  await p.keyboard.press('Escape');
+  assert.equal(await p.inputValue('#input'),'Keep this draft');
+  await p.evaluate(()=>login('career'));
+  assert.equal(await panel.count(),0);
+  assert(await p.isEnabled('#sendBtn'));
+  await fresh();
+  await p.evaluate(()=>dashStartMode('Director','practice','Practice Q&A'));await wait();
+  nextLimit={status:429,error:'free_prep_limit_reached'};
+  await p.fill('#input','Draft in flight');await click('#sendBtn');await wait();
+  assert.equal(await p.inputValue('#input'),'Draft in flight');
+  assert.equal(await p.evaluate(()=>records.messages.filter(r=>r.role==='user').length),0);
+  assert.equal(await pricing.isVisible(),false);
+  assert.equal(await panel.count(),1);
+  await fresh();
+  await p.evaluate(async()=>{await dashResume();handleSendText(records.career_profile[0].resume_text)});
+  nextLimit='resume';
+  await click('#skipJdBtn');await wait();
+  assert.match(await panel.innerText(),/free resume review is complete/);
+  assert.equal(await pricing.isVisible(),false);
+  assert.equal(await p.locator('.review-upgrade,.restart-review').count(),0);
+  await p.fill('#input','Could you explain the first point?');
+  assert(await p.isEnabled('#sendBtn'));
+  await click('#sendBtn');await wait();
+  assert.equal(await panel.count(),1);
+  await click('.free-limit button:has-text("View plans")');
+  assert.equal(await pricing.locator('.pricing-card').first().getAttribute('data-plan'),'resume_review');
+  await click('#pricingOverlay .brain-close');
+  await fresh();
+  await p.evaluate(async()=>{await dashResume();handleSendText(records.career_profile[0].resume_text)});
+  nextLimit={status:403,error:'free_resume_limit_reached'};
+  await p.fill('#input','Product manager');await click('#sendBtn');await wait();
+  assert.equal(await p.inputValue('#input'),'Product manager');
+  assert.equal(await pricing.isVisible(),false);
+  assert.equal(await panel.count(),1);
+  assert.equal(await p.evaluate(()=>RESUME_STAGE),'awaiting_jd');
+  await shot('resume-limit'+width);
+  if(width===375){
+   await fresh();
+   await p.evaluate(async()=>{
+    records.subscriptions[0].free_resume_reviews_used=1;
+    records.subscriptions[0].free_prep_turns_used=8;
+    records.career_profile=[];records.career_claims=[];
+    await login('free');
+   });
+   const requests=calls.length;
+   await p.setInputFiles('#chatFile',{name:'draft.txt',mimeType:'text/plain',buffer:Buffer.from('Managed training across three sites and led a team of twelve.')});
+   await p.waitForSelector('#attachResume:has-text("Remove")');
+   await p.fill('#input','Marketing lead');await click('#sendBtn');
+   assert.equal(await panel.count(),1);
+   await click('#attachResume');
+   assert.equal(await p.inputValue('#input'),'Marketing lead');
+   assert(await p.isEnabled('#sendBtn'));
+   await p.fill('#input','');await click('#chatHead .new-chat');
+   await p.evaluate(()=>dashStartMode('Writer','practice','Practice Q&A'));await wait();
+   assert.equal(calls.length,requests);
+   assert.equal(await panel.count(),1);
+   await click('.free-limit .primary');
+   await p.waitForSelector('#dashBody .up-next');
+   assert.match(await p.innerText('#dashBody'),/Set a goal/);
+   assert.doesNotMatch(await p.innerText('#dashBody'),/Team leadership/);
+   await click('#dashBody button:has-text("View practice plans")');
+   assert(await pricing.isVisible());
+   await p.keyboard.press('Escape');await click('#navChat');
+   assert.equal(await panel.count(),1);
+   await fresh();
+   await p.evaluate(()=>dashStartMode('Designer','practice','Practice Q&A'));await wait();
+   nextLimit={status:503,error:'usage_unavailable'};
+   await p.fill('#input','Keep my example');await click('#sendBtn');await wait();
+   assert.equal(await p.inputValue('#input'),'Keep my example');
+   assert.equal(await panel.count(),0);
+   assert.equal(await pricing.isVisible(),false);
+   assert(await p.isEnabled('#sendBtn'));
+  }
  }
  assert.deepEqual(errors,[]);
  console.log('Chat and dashboard passed.');

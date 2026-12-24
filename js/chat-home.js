@@ -246,6 +246,12 @@ window.EzzyChat = (function(){
     text=text.trim();
     if(!text&&!attachment)return;
     if(attachment){
+      if(EzzyLimits.exhausted('resume')){
+        if(!MODE)begin();
+        inputEl.value=text;
+        EzzyLimits.show('resume',true);
+        return;
+      }
       const file=attachment;
       clearFile();
       inputEl.value='';
@@ -318,7 +324,7 @@ window.EzzyChat = (function(){
     }finally{button.disabled=false}
   };
   attach.onclick=()=>{
-    if(attachment){clearFile();welcome();updateSendBtnState();return}
+    if(attachment){clearFile();EzzyLimits.detach();welcome();updateSendBtnState();return}
     if(VOICE.listening)voiceStop();
     fileInput.click();
   };
@@ -344,7 +350,10 @@ window.EzzyChat = (function(){
   };
   function sync(){
     attach.hidden=!!MODE && MODE!=='chat' && !(MODE==='resume'&&RESUME_STAGE==='awaiting_resume');
-    sendBtn.disabled=picking||isSending||inputEl.disabled||(!attachment&&!inputEl.value.trim());
+    const paused=EzzyLimits.paused();
+    if(paused)attach.hidden=!attachment;
+    else sendBtn.removeAttribute('aria-describedby');
+    sendBtn.disabled=paused||picking||isSending||inputEl.disabled||(!attachment&&!inputEl.value.trim());
     resize();
   }
   function starting(label){

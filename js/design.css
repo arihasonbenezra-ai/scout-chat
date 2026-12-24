@@ -56,3 +56,9 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
 .ez-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 .ez-link{border:0;background:none;padding:0;font:500 14px/1.5 var(--font-sans);color:var(--muted);cursor:pointer}
 .ez-link:hover{color:var(--link);text-decoration:underline;text-underline-offset:4px}
+/* A decision inside the conversation, with the work above still readable. */
+.free-limit{align-self:flex-start;width:min(100%,590px);display:grid;gap:15px;overflow-wrap:anywhere}
+.free-limit .ez-label{color:var(--muted)}
+.free-limit h2{margin-bottom:6px}
+.free-limit .ez-button{flex:0 1 auto}
+@media(max-width:520px){.free-limit .ez-button{width:100%}.free-limit .ez-actions{gap:8px}}

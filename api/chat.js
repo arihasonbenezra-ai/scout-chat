@@ -1457,10 +1457,11 @@ async function useFreePrepTurn(userId) {
       },
       body: JSON.stringify({ p_user_id: userId, p_limit: FREE_PREP_TURN_LIMIT })
     });
-    if (!res.ok) return false;
-    return await res.json();
+    if (!res.ok) return null;
+    const allowed=await res.json();
+    return typeof allowed==='boolean' ? allowed : null;
   } catch (e) {
-    return false;
+    return null;
   }
 }
 
@@ -1468,8 +1469,7 @@ const FREE_RESUME_REVIEW_LIMIT = 1;
 
 // Atomic: only succeeds (and increments) while under the limit, so two
 // near-simultaneous requests can't both sneak through. Fails closed
-// (treats an infra error as "limit reached") since this exists specifically
-// to bound cost, not to be generous on our own outages.
+// without presenting a temporary outage as an exhausted allowance.
 async function useFreeResumeReview(userId) {
   try {
     var res = await fetch(SUPABASE_URL + '/rest/v1/rpc/use_free_resume_review', {
@@ -1481,10 +1481,11 @@ async function useFreeResumeReview(userId) {
       },
       body: JSON.stringify({ p_user_id: userId, p_limit: FREE_RESUME_REVIEW_LIMIT })
     });
-    if (!res.ok) return false;
-    return await res.json();
+    if (!res.ok) return null;
+    const allowed=await res.json();
+    return typeof allowed==='boolean' ? allowed : null;
   } catch (e) {
-    return false;
+    return null;
   }
 }
 
@@ -1837,11 +1838,19 @@ export default async function handler(req, res) {
     // requests already returned 401 above. carryOverAnonPrep/Resume are
     // still called (harmless, idempotent) in case someone used the old
     // anonymous flow in the window before this gate existed.
+    let lastFreePractice = false;
     if (!entitled && mode === 'practice') {
       await carryOverAnonPrep(user.id, 'prep:' + ip);
       var allowedPrepTurn = await useFreePrepTurn(user.id);
+      if (allowedPrepTurn === null) return res.status(503).json({error:'usage_unavailable'});
       if (!allowedPrepTurn) {
         return res.status(429).json({ error: 'free_prep_limit_reached' });
+      }
+      // Only signal an included final turn after the atomic gate accepts it.
+      // A concurrent tab can still hit the gate first. Keep 429 handling too.
+      if (sub?.free_prep_turns_used === FREE_PREP_TURN_LIMIT - 1) {
+        lastFreePractice = true;
+        res.setHeader('X-Ezzy-Free-Limit', 'practice');
       }
     }
 
@@ -1853,8 +1862,12 @@ export default async function handler(req, res) {
     if (mode === 'resume' && !resumeUnlocked && messages.length === 1) {
       await carryOverAnonResume(user.id, 'resume:' + ip);
       var allowedFreeReview = await useFreeResumeReview(user.id);
+      if (allowedFreeReview === null) return res.status(503).json({error:'usage_unavailable'});
       if (!allowedFreeReview) {
         return res.status(403).json({ error: 'free_resume_limit_reached' });
+      }
+      if (FREE_RESUME_REVIEW_LIMIT === 1 || sub?.free_resume_reviews_used === FREE_RESUME_REVIEW_LIMIT - 1) {
+        res.setHeader('X-Ezzy-Free-Limit', 'resume');
       }
     }
 
@@ -1933,6 +1946,9 @@ export default async function handler(req, res) {
     };
     if (PREP_MODES[mode] && !isPrepAnswerTurn(mode, messages)) {
       anthropicBody.system += prepProgressInstruction(prepProgress(messages, mode), avoid);
+    }
+    if (lastFreePractice) {
+      anthropicBody.system += '\n\nThis is the last included practice reply. Give complete feedback on the current answer and one concrete suggestion to practice independently. If this is the opener, offer a self-guided exercise. Do not ask for another reply, mention pricing or promise a future turn. Preserve the final summary if the set is complete.';
     }
     if (focus && (mode === 'practice' || mode === 'star' || mode === 'mock')) anthropicBody.system += focusInstruction(focus, mode);
     if (PREP_MODES[mode] && voice && isPrepAnswerTurn(mode, messages)) {

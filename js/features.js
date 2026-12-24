@@ -40,8 +40,8 @@ var BRAIN_PROFILE = null;
 window._plan = null;
 async function loadPlan(uid){
   try{
-    var r = await window.supabaseClient.from('subscriptions').select('plan,status,current_period_end,resume_review_credits').eq('user_id', uid).maybeSingle();
-    if(uid===DASH_OWNER)window._plan = r.data || null;
+    var r = await window.supabaseClient.from('subscriptions').select('plan,status,current_period_end,resume_review_credits,free_prep_turns_used,free_resume_reviews_used').eq('user_id', uid).maybeSingle();
+    if(uid===DASH_OWNER){window._plan = r.data || null;EzzyLimits.refresh()}
   }catch(e){ if(uid===DASH_OWNER)window._plan = null; }
 }
 // Back from Stripe. The webhook that writes the subscription row lands a
@@ -264,6 +264,7 @@ var DASH_OWNER = null;
 function resetCareerView(uid){
   if(DASH_OWNER === uid) return;
   DASH_OWNER = uid;
+  EzzyLimits.reset();
   ONB = null; ONB_DONE = false;
   DASH_PROFILE = BRAIN_PROFILE = DASH_ROLE = DASH_ROLES = ROLE_VIEW = OPP_CURRENT = OPP_RETURN = null;
   DASH_CLAIMS = [];
@@ -362,13 +363,13 @@ async function dashResume(){
   var owner=DASH_OWNER;
   await startMode('resume', 'Resume Feedback');
   if(owner!==DASH_OWNER||MODE!=='resume')return;
-  if(RESUME_STAGE !== 'awaiting_resume') await startNewResumeReview();
+  if(RESUME_STAGE !== 'awaiting_resume' && !EzzyLimits.exhausted('resume')) await startNewResumeReview();
 }
 async function dashReviewSaved(){
   var text=DASH_PROFILE && DASH_PROFILE.resume_text;
   var owner=DASH_OWNER;
   await dashResume();
-  if(!text || owner!==DASH_OWNER || MODE!=='resume' || RESUME_STAGE!=='awaiting_resume')return;
+  if(EzzyLimits.exhausted('resume') || !text || owner!==DASH_OWNER || MODE!=='resume' || RESUME_STAGE!=='awaiting_resume')return;
   resumeDropDismissed=true;
   updateDropZoneVisibility();
   handleSendText(text);
@@ -587,10 +588,16 @@ function renderDashboard(body, d){
   // plan that cannot be bought. The target, scores and sessions are the
   // person's own on every plan.
   var locked = !isCareerPlan();
+  const practiceUsed=EzzyLimits.exhausted('practice');
+  const reviewUsed=EzzyLimits.exhausted('resume');
+  const preview=locked && !!msgEl.querySelector('.free-limit');
+  const practiceButton=label=>practiceUsed
+    ? '<button class="ez-button" onclick="openPricingModal(&quot;practice&quot;)">View practice plans</button>'
+    : '<button class="ez-button" onclick="dashPractice()">'+label+'</button>';
   var EDIT = 'dashEditTarget()';
 
   const target = p.target_role_title;
-  html += '<div class="dash-top"><div><h1 class="dash-h1">My Career</h1><div class="dash-sub">' +
+  html += '<div class="dash-top"><div>'+(preview?'<div class="ez-label">Free preview</div>':'')+'<h1 class="dash-h1">My Career</h1><div class="dash-sub">' +
     (target ? 'Working toward <strong>'+escapeHtml(target)+'</strong>' : 'Your goals, experience and coaching history.')+
     '</div></div><button class="ez-button" onclick="dashEditTarget()">'+(target?'Edit goal':'Set a goal')+'</button></div>';
 
@@ -605,12 +612,17 @@ function renderDashboard(body, d){
   const featured = focus || (!locked && d.opps.find(o=>['screening','applied','considering'].includes(o.stage) && o.role_title));
   const company = featured && (featured.company || featured.role_title);
   html += '<section class="ez-card up-next"><div class="ez-label">Up next</div>';
-  if(featured){
+  if(preview){
+    html+='<h2>'+(target?'Explore '+escapeHtml(target)+' roles.':'What role would you like to explore?')+'</h2>'
+      +'<p>'+(target?'Browse current openings or update your goal to change what you see.':'Set a goal to find open roles. You can update it whenever your plans change.')+'</p>'
+      +'<div class="ez-actions"><button class="ez-button primary" onclick="'+(target?'dashShowRoles()':'dashEditTarget()')+'">'+(target?'Find roles':'Set a goal')+'</button>'
+      +'<button class="ez-button" onclick="EzzyChat.back()">Back to Chat</button></div>';
+  }else if(featured){
     html += '<h2>Get ready for '+escapeHtml(company)+'.</h2><p>'+escapeHtml(featured.role_title)+' · '+escapeHtml(OPP_STAGE_LABEL[featured.stage])+'</p>'
       + '<div class="ez-actions"><button class="ez-button primary" id="dashPracticeNext">Practice in Chat</button><button class="ez-button" id="dashViewNext">View role</button></div>';
   }else if(target){
     html += '<h2>Explore '+escapeHtml(target)+' roles.</h2><p>Compare open roles with your skills and career goals.</p>'
-      + '<div class="ez-actions"><button class="ez-button primary" onclick="dashShowRoles()">Find roles</button><button class="ez-button" onclick="dashPractice()">Practice in Chat</button></div>';
+      + '<div class="ez-actions"><button class="ez-button primary" onclick="dashShowRoles()">Find roles</button>'+practiceButton('Practice in Chat')+'</div>';
   }else{
     html += '<h2>What would you like to do next?</h2><p>Start with a role you have in mind or explore a new direction.</p>'
       + '<div class="ez-actions"><button class="ez-button primary" onclick="dashShowRoles()">Explore roles</button><button class="ez-button" onclick="dashEditTarget()">Set a goal</button></div>';
@@ -632,8 +644,10 @@ function renderDashboard(body, d){
     if(i < 4 - hist.length || !sc || sc.overall == null) html += '<div class="dash-bar" style="height:6px"></div>';
     else html += '<div class="dash-bar' + (i===3?' now':'') + '" style="height:' + Math.max(6, Math.round(sc.overall/10*32)+6) + 'px" title="' + sc.overall + '/10"></div>';
   }
-  html += '</div><div class="ez-actions"><button class="ez-button" onclick="dashPractice()">Practice again</button><button class="ez-link" onclick="dashShowSessions()">View history</button></div></div>';
-    }else{
+  html += '</div><div class="ez-actions">'+practiceButton('Practice again')+'<button class="ez-link" onclick="dashShowSessions()">View history</button></div></div>';
+  }else if(practiceUsed){
+    html+='<section class="ez-card"><h2>Interview practice</h2><p>You’ve used your free replies. Career includes ongoing practice and mock interviews.</p><div class="ez-actions"><button class="ez-button" onclick="openPricingModal(&quot;practice&quot;)">View practice plans</button></div></section>';
+  }else{
     html+='<section class="ez-card"><h2>Interview practice</h2><p>Answer a practice question and get feedback. Finish a set to see your scorecard here.</p><div class="ez-actions"><button class="ez-button" onclick="dashPractice()">Start practicing</button></div></section>';
   }
   html+='<section class="ez-card wide"><div class="dash-card-head"><h2>Roles &amp; applications</h2><div class="ez-actions"><button class="ez-link" onclick="dashShowRoles()">Find roles</button>'
@@ -651,18 +665,18 @@ function renderDashboard(body, d){
   var stepResume = !!(p.resume_text || p.resume_updated_at || d.resumeScore || d.claims.length);
   var stepTarget = !!p.target_role_title;
   var stepPractice = !!(latest || d.past.some(function(x){ return x.mode === 'practice'; }));
-  if(dashNeedsOnboarding(d)){
+  if(dashNeedsOnboarding(d) && !preview){
     html+='<div class="ez-actions wide"><button id="dashSetup" class="ez-link">Set up My Career with Ezzy →</button></div>';
-  }else if([stepResume,stepTarget,stepPractice].filter(Boolean).length<2){
+  }else if(!preview && [stepResume||reviewUsed,stepTarget,stepPractice||practiceUsed].filter(Boolean).length<2){
     let remaining = 0;
     const step = function(done, title, detail, action){
       if(done) return '';
       return '<button class="start-step" onclick="'+action+'"><span class="start-n">'+(++remaining)+'</span><div><div class="start-t">'+title+'</div><div class="start-s">'+detail+'</div></div></button>';
     };
     html += '<div class="dash-card span3"><div class="dash-card-head"><div class="dash-label">Start here</div><button class="dash-link" onclick="dashShowHelp()">How Ezzy works</button></div><div class="start-steps">'
-      + step(stepResume, 'Add your resume', 'See the skills and experience Ezzy finds, along with the lines they came from.', 'dashResume()')
+      + step(stepResume || reviewUsed, 'Add your resume', 'See the skills and experience Ezzy finds, along with the lines they came from.', 'dashResume()')
       + step(stepTarget, 'Set your target', 'Choose a role to guide your job matches and interview practice.', 'dashEditTarget()')
-      + step(stepPractice, 'Practice your first interview', 'Answer five questions and get feedback on each one, plus a scorecard.', 'dashPractice()')
+      + step(stepPractice || practiceUsed, 'Practice your first interview', 'Answer five questions and get feedback on each one, plus a scorecard.', 'dashPractice()')
       + '</div></div>';
   }
 
@@ -709,7 +723,7 @@ function renderDashboard(body, d){
     if(recentExperience)html+='<p class="dash-text">'+escapeHtml(recentExperience.label.slice(0,180))+(recentExperience.label.length>180?'…':'')+'</p>';
     html += '<div class="dash-chips" id="dashClaims">' + dashClaimChips(false) + '</div>';
   }
-  if(!hasKnown)html+='<p>Your skills and experience will appear here as you share them with Ezzy.</p>';
+  if(!d.claims.length && !p.current_role_title)html+='<p>Career Brain keeps your skills and experience together. Your saved details will appear here.</p>';
   if(!locked)html+='<div class="ez-actions"><button class="ez-link" onclick="EzzyChat.saveExperience()">＋ Add experience</button></div>';
   html+='</div><div class="dash-card"><div class="dash-label">Resume</div>';
   // Latest resume score, from the review's rubric pass. Not readiness.
@@ -725,8 +739,10 @@ function renderDashboard(body, d){
   html += '<div class="dash-rs"><span class="dash-row-s">' + (p.resume_updated_at || p.resume_text
       ? 'Resume on file' + (p.resume_updated_at ? ' from ' + dashDate(p.resume_updated_at) : '') + '.'
       : 'No resume on file.') + '</span>'
-    + '<button class="dash-link" onclick="dashResume()">' + (p.resume_updated_at || p.resume_text ? 'Replace it' : 'Add one') + '</button></div>';
-  html += '<div class="ez-actions"><button class="ez-button" onclick="dashReviewSaved()">Review in Chat</button></div></div>';
+    + (reviewUsed?'':'<button class="dash-link" onclick="dashResume()">' + (p.resume_updated_at || p.resume_text ? 'Replace it' : 'Add one') + '</button>')+'</div>';
+  html += reviewUsed
+    ? '<p>You’ve used your basic review. A full review includes a scorecard and suggested edits.</p><div class="ez-actions"><button class="ez-button" onclick="openPricingModal(&quot;resume&quot;)">View review plans</button></div></div>'
+    : '<div class="ez-actions"><button class="ez-button" onclick="dashReviewSaved()">Review in Chat</button></div></div>';
   if(showPlan) html += '<section id="careerPlan" class="dash-card span3" aria-label="Career strategy" hidden></section>';
 
   var dimTrend = function(name){
@@ -765,15 +781,16 @@ function renderDashboard(body, d){
   if(!d.opps.length && !locked) next.push({t:'Paste a real posting', s:'Get a requirement-by-requirement match, not a guess.', fn:'dashPostingEntry()'});
   if(!d.stories.length && !locked) next.push({t:'Build a story with STAR Coaching', s:'Stories you work through get saved for the real interview.', fn:'dashStar()'});
   if(!d.claims.length) next.push({t:'Review your resume', s:'Ezzy learns your skills and experience from it.', fn:'dashResume()'});
-  var shown = next.slice(0,3);
+  const available=fn=>!(practiceUsed && fn==='dashPractice()') && !(reviewUsed && (fn==='dashResume()'||fn==='dashPostingEntry()'));
+  var shown = next.filter(item=>available(item.fn)).slice(0,3);
   var shownFns = shown.map(function(n){ return n.fn; });
   var quick = [
     {t:'Practice' + (latest ? ' again' : ''), fn:'dashPractice()'},
     {t:'Resume review', fn:'dashResume()'},
     {t:(locked ? 'Paste a job posting' : 'Add an opportunity'), fn:'dashPostingEntry()'},
     {t:'Talk through an opportunity', fn:'dashDecide()'}
-  ].filter(function(a){ return shownFns.indexOf(a.fn) === -1 && !(locked && a.fn === 'dashDecide()'); });
-  html += '<div class="dash-card"><div class="dash-label">' + (showPlan ? 'More actions' : 'Do next') + '</div>' + shown.map(function(n){
+  ].filter(function(a){ return available(a.fn) && shownFns.indexOf(a.fn) === -1 && !(locked && a.fn === 'dashDecide()'); });
+  if(shown.length||quick.length)html += '<div class="dash-card"><div class="dash-label">' + (showPlan ? 'More actions' : 'Do next') + '</div>' + shown.map(function(n){
     return '<button class="dash-next' + (n.hot?' hot':'') + '" onclick="' + n.fn + '"><div class="dash-next-t">' + escapeHtml(n.t) + '</div><div class="dash-next-s">' + escapeHtml(n.s) + '</div></button>';
   }).join('') + (quick.length ? '<div class="dash-quick">' + quick.map(function(a){
     return '<button class="dash-link" onclick="' + a.fn + '">' + escapeHtml(a.t) + '</button>';
@@ -2604,8 +2621,9 @@ function openPricingModal(context){
   // Move the element so keyboard and reading order follow the recommendation.
   cards.prepend(resumeFirst ? resume : career);
   dialog.querySelector('#pricingTitle').textContent = member ? 'Your Career membership' :
-    resumeFirst ? 'Get a full resume review' : 'Choose your plan';
+    resumeFirst ? 'Get a full resume review' : context==='practice'?'Keep practicing with Ezzy':'Choose your plan';
   dialog.querySelector('#pricingIntro').textContent = member ? 'Full resume reviews are already included.' :
+    context==='practice' ? 'Career includes unlimited practice and mock interviews. A one-time resume review covers your resume only.' :
     hasCredit ? 'You have a resume review available on your account.' :
     resumeFirst ? 'Pay once for one review or choose ongoing coaching.' :
     'Get ongoing coaching or start with a single resume review.';
