@@ -1,12 +1,30 @@
-// One admin function, two jobs by action: login (api/_admin-login.js) and
-// grant (api/_admin-grant.js). They were separate functions until the
-// deployment hit Vercel's twelve-function cap.
+// Keep admin tools on the existing function. Only serve allowlisted pages
+// after verifying the same session used to grant access.
+import { readFile } from 'node:fs/promises';
 import login from './_admin-login.js';
-import grant from './_admin-grant.js';
+import grant, { sessionExpiry } from './_admin-grant.js';
+
+const pages = new Map([
+  ['design', 'design.html'],
+  ['email', 'invite.html'],
+  ['social', 'make.html'],
+  ['templates', 'social.html']
+]);
 
 export default async function handler(req, res) {
-  var action = req.body && req.body.action;
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  const { action, tool } = req.body || {};
   if (action === 'login') return login(req, res);
   if (action === 'grant') return grant(req, res);
-  return res.status(400).json({ error: 'action must be login or grant' });
+  const expiresAt = sessionExpiry(req.headers?.['x-admin-session']);
+  if (!expiresAt) return res.status(401).json({ error: 'Unauthorized' });
+  if (action === 'session') return res.status(200).json({ ok: true, expiresAt });
+  if (action !== 'tool' || !pages.has(tool)) return res.status(400).json({ error: 'Unknown admin tool' });
+  try {
+    const html = await readFile(process.cwd() + '/api/_admin-pages/' + pages.get(tool), 'utf8');
+    return res.status(200).json({ html, expiresAt });
+  } catch {
+    return res.status(500).json({ error: 'This tool is temporarily unavailable.' });
+  }
 }

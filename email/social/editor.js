@@ -40,7 +40,7 @@ function loadTemplate() {
   for (const key of fields) byId(key).value = post[key] ?? (key==='label' ? post.title : '');
   render();
 }
-const requested = new URLSearchParams(location.search).get('post');
+const requested = window.frameElement?.dataset.post || new URLSearchParams(location.search).get('post');
 if (Object.hasOwn(posts,requested)) picker.value = requested;
 picker.addEventListener('change',loadTemplate);
 let pending;

@@ -10,7 +10,7 @@ export async function buildGallery() {
   for (const file of ['favicon.svg', 'js/design.css', 'js/shell.css', 'js/face.css', 'js/face.js']) {
     await copyFile(new URL('../' + file, import.meta.url), join(out, file));
   }
-  const source = await readFile(new URL('./design-system.html', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../api/_admin-pages/design.html', import.meta.url), 'utf8');
   // The exported page sits alongside js/ and can also be opened from disk.
   const html = source.replace(/(href|src)="\.\.\//g, '$1="./');
   await writeFile(join(out, 'index.html'), html);

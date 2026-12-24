@@ -3,12 +3,54 @@
     {
       "source": "/admin",
       "destination": "/admin.html"
+    },
+    {
+      "source": "/admin/access",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/admin/design",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/email/invite.html",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/email/social/index.html",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/email/social/make.html",
+      "destination": "/admin.html"
     }
   ],
   "crons": [
     {
       "path": "/api/jobs-sync",
       "schedule": "0 9 * * *"
+    }
+  ],
+  "functions": {
+    "api/admin.js": {
+      "includeFiles": "api/_admin-pages/*.html"
+    }
+  },
+  "redirects": [
+    {
+      "source": "/api/_admin-pages/:path*",
+      "destination": "/admin",
+      "permanent": false
+    },
+    {
+      "source": "/email/social",
+      "destination": "/email/social/index.html",
+      "permanent": false
+    },
+    {
+      "source": "/email/social/",
+      "destination": "/email/social/index.html",
+      "permanent": false
     }
   ]
 }

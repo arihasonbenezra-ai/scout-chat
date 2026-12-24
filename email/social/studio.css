@@ -61,3 +61,10 @@ textarea {resize:vertical}
   .preview {position:static;margin:32px 0}
   #out {max-height:none;width:100%}
 }
+
+/* The parent admin bar already carries the brand. */
+header .brand{display:none}
+header{height:54px;border:0;justify-content:flex-start}
+header a{font-size:14px;color:#65615c;text-decoration:none}
+header a:hover{color:#9d4035}
+main.editor,.intro{margin-top:20px}

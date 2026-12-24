@@ -18,8 +18,8 @@ const VALID_PLANS = ['job_search', 'career'];
 // Verifies the HMAC-signed session token issued by api/admin-login.js -
 // same secret, so a token only validates here if it was actually issued by
 // a successful login there.
-function verifySession(token) {
-  if (!token || typeof token !== 'string') return false;
+export function sessionExpiry(token) {
+  if (!process.env.ADMIN_SESSION_SECRET || !token || typeof token !== 'string') return false;
   var parts = token.split('.');
   if (parts.length !== 2) return false;
   try {
@@ -28,7 +28,7 @@ function verifySession(token) {
     var b = Buffer.from(expectedSig, 'hex');
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
     var payload = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
-    return typeof payload.exp === 'number' && payload.exp > Date.now();
+    return Number.isFinite(payload.exp) && payload.exp > Date.now() ? payload.exp : false;
   } catch (e) {
     return false;
   }
@@ -63,7 +63,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   var sessionToken = req.headers && (req.headers['x-admin-session'] || req.headers['X-Admin-Session']);
-  if (!process.env.ADMIN_SESSION_SECRET || !verifySession(sessionToken)) {
+  if (!process.env.ADMIN_SESSION_SECRET || !sessionExpiry(sessionToken)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

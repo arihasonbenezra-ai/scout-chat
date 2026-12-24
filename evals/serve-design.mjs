@@ -2,7 +2,7 @@
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 const files=new Map([
-  ['/','evals/design-system.html'],['/favicon.svg','favicon.svg'],['/EZZY_DESIGN_SYSTEM.md','EZZY_DESIGN_SYSTEM.md'],
+  ['/','api/_admin-pages/design.html'],['/favicon.svg','favicon.svg'],['/EZZY_DESIGN_SYSTEM.md','EZZY_DESIGN_SYSTEM.md'],
   ...['design.css','shell.css','face.css','face.js'].map(name=>['/js/'+name,'js/'+name])
 ]);
 const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',md:'text/plain'};

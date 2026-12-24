@@ -1,221 +1,143 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
 <title>Ezzy Admin</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/js/design.css?v=8eb7a613">
 <style>
-  :root{ --accent:#F26B5E; --accent-dark:#D9554A; --text:#111; --muted:#666; --border:#E5E5E5; --bg:#FAFAFA; }
-  *,*::before,*::after{box-sizing:border-box}
-  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
-  .wrap{max-width:420px;margin:0 auto;padding:32px 20px 60px;min-height:100dvh}
-  .brand{display:flex;align-items:center;gap:8px;margin-bottom:28px}
-  .brand-text{font-size:18px;font-weight:700}
-  h1{font-size:20px;margin:0 0 4px}
-  .sub{color:var(--muted);font-size:14px;margin:0 0 24px}
-  .card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:20px}
-  label{display:block;font-size:13px;font-weight:600;color:#333;margin:16px 0 6px}
-  label:first-of-type{margin-top:0}
-  input,select{width:100%;padding:12px 14px;font-size:16px;border:1px solid var(--border);border-radius:10px;background:#fff;color:var(--text)}
-  input:focus,select:focus{outline:none;border-color:var(--accent)}
-  .days-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-  .day-chip{flex:1;min-width:64px;padding:10px 8px;text-align:center;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:13px;font-weight:600;cursor:pointer;color:#333}
-  .day-chip.active{background:var(--accent);border-color:var(--accent);color:#fff}
-  button.submit{width:100%;margin-top:22px;padding:15px;font-size:15px;font-weight:700;color:#fff;background:var(--accent);border:none;border-radius:10px;cursor:pointer}
-  button.submit:disabled{background:#f3b6ae;cursor:not-allowed}
-  button.submit:hover:not(:disabled){background:var(--accent-dark)}
-  .msg{margin-top:16px;padding:12px 14px;border-radius:10px;font-size:14px;line-height:1.5;display:none}
-  .msg.show{display:block}
-  .msg.ok{background:#EAF7EE;color:#1E6B34;border:1px solid #BFE6CC}
-  .msg.err{background:#FCEAE6;color:#B23B2E;border:1px solid #F3C6BC}
-  .gate{max-width:340px;margin:60px auto 0;padding:0 20px}
-  .gate-card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:24px;text-align:center}
-  .gate button{margin-top:16px;width:100%;padding:13px;font-size:14px;font-weight:700;color:#fff;background:var(--accent);border:none;border-radius:10px;cursor:pointer}
-  .gate button:disabled{background:#f3b6ae;cursor:not-allowed}
-  .signout{margin-top:24px;text-align:center}
-  .signout a{color:var(--muted);font-size:12px;text-decoration:underline;cursor:pointer}
+@font-face{font-family:Geist;src:url('/email/social/fonts/Geist-Variable.woff2') format('woff2');font-weight:100 900;font-display:swap}
+body{line-height:1.5}
+a{text-decoration:none;color:inherit}
+header{border-bottom:1px solid var(--line);background:white}
+.bar,.brand,.crumb{display:flex;align-items:center}
+.bar{width:min(1120px,92%);margin:auto;min-height:74px;gap:18px}
+.brand{font-size:24px;letter-spacing:-.06em;font-weight:600;gap:6px}
+.crumb{gap:14px;font-size:14px;color:var(--muted)}
+.crumb:before{content:'/';color:#b3afa9}
+#logout{margin-left:auto;padding:10px 0}
+#home{width:min(940px,90%);margin:clamp(32px,6vh,70px) auto 0;padding-bottom:56px}
+#home h1{margin:0 0 30px;font-size:clamp(38px,5.4vw,58px)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.tile{display:flex;flex-direction:column;align-items:start;gap:8px;position:relative;padding:clamp(24px,3vw,34px)}
+.tile:hover,.tile:focus-visible{border-color:#dfc5bc;box-shadow:var(--shadow)}
+.tile:hover .go,.tile:focus-visible .go{color:var(--link)}
+.tile p{max-width:35ch}
+.tile h2{font-size:clamp(22px,2.2vw,26px);letter-spacing:-.04em}
+.icon{background:var(--blush);width:44px;height:44px;display:grid;place-items:center;border-radius:12px;margin-bottom:15px;color:var(--link)}
+.icon svg{width:24px;height:24px;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.go{font-weight:500;font-size:14px;margin-top:auto;padding-top:17px;display:flex;align-items:center;gap:8px}
+.go:after{content:'→';font-size:19px;line-height:1}
+#tool{display:block;width:100%;height:calc(100dvh - 75px);border:0;background:var(--paper)}
+#gate,#notice,#access{width:min(420px,92%);margin:clamp(30px,10vh,120px) auto 0;padding-bottom:50px}
+#access{width:min(520px,92%);margin-top:clamp(24px,6vh,72px)}
+#gate .ez-card,#access .ez-card{padding:clamp(22px,4vw,34px)}
+#gate h1,#access h1{font-size:32px;margin:8px 0 12px}
+#gate img{display:block;margin:0 0 14px -3px}
+label,legend{display:block;font-size:14px;font-weight:500;margin:20px 0 6px;padding:0}
+input,select{width:100%;border:1px solid var(--border-strong);border-radius:var(--radius);padding:11px 12px;background:white;font-size:16px;color:inherit}
+input:focus-visible,select:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+fieldset{padding:0;border:0;min-width:0;margin:20px 0 0}
+.days{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:3px 0 10px}
+.days button{padding:8px 4px;font-size:13px}
+.days [aria-pressed=true]{background:var(--blush);border-color:var(--coral);color:var(--link)}
+form .primary{width:100%;margin-top:24px;font-size:15px}
+form .message:not(:empty){margin-top:16px;font-size:14px;color:var(--link);overflow-wrap:anywhere}
+form .message.success{background:var(--surface);border-radius:8px;padding:12px;color:var(--ink)}
+#notice{text-align:center;color:var(--muted)}
+.back{display:inline-flex;align-items:center;gap:7px;padding:10px 0}
+.back:hover{color:var(--link)}
+@media(max-width:680px){
+ .grid{grid-template-columns:1fr;gap:14px}
+ .tile{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:5px 12px;padding:18px;align-items:center}
+ .tile h2{font-size:19px}
+ .tile p{grid-column:2/4;font-size:14px;line-height:1.45}
+ .icon{width:38px;height:38px;grid-row:1/3;align-self:start;margin:0}
+ .icon svg{width:22px;height:22px}
+ .go{grid-column:3;grid-row:1;margin:0;padding:0;font-size:0;gap:0}
+ .bar{gap:10px;min-height:64px}
+ .crumb{gap:10px}
+ .crumb.current{display:none}
+ #tool{height:calc(100dvh - 65px)}
+ #home{margin-top:32px}
+ #home h1{font-size:clamp(29px,8vw,38px);margin-bottom:22px}
+ .days{grid-template-columns:1fr 1fr}
+}
 </style>
 </head>
 <body>
-
-<div id="gateScreen" class="gate">
-  <div class="gate-card">
-    <div class="brand" style="justify-content:center">
-      <svg viewBox="0 0 32 32" width="32" height="32" xmlns="http://www.w3.org/2000/svg"><circle cx="16" cy="16" r="14" fill="#F26B5E"/><circle cx="11" cy="14" r="1.8" fill="#000"/><circle cx="21" cy="15" r="1.8" fill="#000"/><path d="M 12.5 21 Q 16 23.8 19.5 21" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round"/></svg>
-      <span class="brand-text">Ezzy Admin</span>
+<header>
+ <div class="bar">
+  <a href="/admin" class="brand" aria-label="Ezzy Admin"><img width="36" height="36" src="/favicon.svg" alt="">Ezzy.</a>
+  <span class="crumb" id="place">Admin</span>
+  <a class="back ez-link" href="/admin" id="back" hidden>← Dashboard</a>
+  <span class="crumb current" id="current" hidden></span>
+  <button class="ez-link" id="logout" hidden>Sign out</button>
+ </div>
+</header>
+<main>
+ <section id="notice" role="status"><p id="status">Checking your session…</p><button class="ez-button" id="retry" hidden>Try again</button></section>
+ <section id="gate" hidden>
+  <form id="loginForm" class="ez-card">
+   <img width="52" height="52" src="/favicon.svg" alt="">
+   <h1 class="ez-heading">Admin sign-in</h1>
+   <p id="destination">Sign in to open your dashboard.</p>
+   <label for="loginEmail">Email</label>
+   <input id="loginEmail" type="email" autocomplete="username" required>
+   <label for="loginPassword">Password</label>
+   <input id="loginPassword" type="password" autocomplete="current-password" required>
+   <button type="submit" class="ez-button primary" id="loginBtn">Sign in</button>
+   <p class="message" id="loginError" role="alert"></p>
+  </form>
+ </section>
+ <section id="home" hidden>
+  <h1 class="ez-heading">Team dashboard<span style="color:var(--coral)">.</span></h1>
+  <nav class="grid" aria-label="Admin tools">
+   <a class="ez-card tile" href="/admin/access">
+    <span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a6 6 0 0 1 6-5h2c2 0 3.5.7 4.5 2M19 9v6m-3-3h6"/></svg></span>
+    <h2>Access management</h2><p>Grant a trial or extend an existing customer’s access.</p><span class="go">Manage access</span>
+   </a>
+   <a class="ez-card tile" href="/admin/design">
+    <span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.6"/><circle cx="17.5" cy="6.5" r="3.5" fill="var(--coral)" stroke="none"/><path d="M6.5 13.5 10.5 21h-8zM17.5 13.5l4 4-4 4-4-4z"/></svg></span>
+    <h2>Design system</h2><p>Browse colors, type, components and Ezzy expressions.</p><span class="go">Browse the system</span>
+   </a>
+   <a class="ez-card tile" href="/email/invite.html">
+    <span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m3.5 6 8.5 7 8.5-7"/></svg></span>
+    <h2>Email templates</h2><p>Personalize a walkthrough invite and copy it into Gmail.</p><span class="go">Open invitation</span>
+   </a>
+   <a class="ez-card tile" href="/email/social/make.html">
+    <span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m4.5 19 5-5 3 3 4-5 4.5 5"/></svg></span>
+    <h2>Social studio</h2><p>Create a feed post, Story or square image from a template.</p><span class="go">Make a post</span>
+   </a>
+  </nav>
+ </section>
+ <section id="access" hidden>
+  <form id="grantForm" class="ez-card">
+   <div class="ez-label">Access management</div>
+   <h1 class="ez-heading">Grant access</h1>
+   <p>Give someone temporary access. Extra days start after any active time they already have.</p>
+   <label for="email">Customer email</label>
+   <input type="email" id="email" placeholder="name@example.com" autocomplete="off" autocapitalize="off" required>
+   <label for="plan">Plan to grant</label>
+   <select id="plan"><option value="job_search">Job Search</option><option value="career">Career</option></select>
+   <fieldset><legend>Duration</legend>
+    <div class="days">
+     <button type="button" class="ez-button" data-days="1">1 day</button>
+     <button type="button" class="ez-button" data-days="7">1 week</button>
+     <button type="button" class="ez-button" data-days="30">1 month</button>
+     <button type="button" class="ez-button" data-days="90">90 days</button>
     </div>
-    <p class="sub">Sign in to continue.</p>
-    <label for="loginEmail" style="text-align:left">Email</label>
-    <input type="email" id="loginEmail" placeholder="you@company.com" autocomplete="username" />
-    <label for="loginPassword" style="text-align:left">Password</label>
-    <input type="password" id="loginPassword" placeholder="Password" autocomplete="current-password" />
-    <button id="loginBtn" onclick="login()">Sign in</button>
-    <div class="msg err" id="loginError"></div>
-  </div>
-</div>
-
-<div id="appScreen" class="wrap" style="display:none">
-  <div class="brand">
-    <svg viewBox="0 0 32 32" width="32" height="32" xmlns="http://www.w3.org/2000/svg"><circle cx="16" cy="16" r="14" fill="#F26B5E"/><circle cx="11" cy="14" r="1.8" fill="#000"/><circle cx="21" cy="15" r="1.8" fill="#000"/><path d="M 12.5 21 Q 16 23.8 19.5 21" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round"/></svg>
-    <span class="brand-text">Ezzy Admin</span>
-  </div>
-
-  <h1>Grant access</h1>
-  <p class="sub">Give someone temporary access — a promo, a trial, or a goodwill extension. Time is added on top of whatever they already have, never overwritten.</p>
-
-  <div class="card">
-    <label for="email">Customer email</label>
-    <input type="email" id="email" placeholder="name@email.com" autocomplete="off" autocapitalize="off" />
-
-    <label for="plan">Plan to grant</label>
-    <select id="plan">
-      <option value="job_search">Job Search (prep, mock, research, resume reviews)</option>
-      <option value="career">Career</option>
-    </select>
-
-    <label>How many days</label>
-    <div class="days-row">
-      <div class="day-chip" data-days="1" onclick="pickDays(1)">1 day</div>
-      <div class="day-chip" data-days="7" onclick="pickDays(7)">1 week</div>
-      <div class="day-chip" data-days="30" onclick="pickDays(30)">1 month</div>
-      <div class="day-chip" data-days="90" onclick="pickDays(90)">90 days</div>
-    </div>
-    <input type="number" id="daysInput" min="1" max="365" placeholder="Or type a custom number of days" style="margin-top:10px" oninput="clearChipSelection()" />
-
-    <button class="submit" id="submitBtn" onclick="grantAccess()">Grant access</button>
-    <div class="msg" id="resultMsg"></div>
-  </div>
-
-  <div class="signout"><a onclick="signOut()">Sign out</a></div>
-</div>
-
-<script>
-var SESSION_KEY = 'ezzy_admin_session';
-
-function showApp(){
-  document.getElementById('gateScreen').style.display = 'none';
-  document.getElementById('appScreen').style.display = 'block';
-}
-
-function showGate(){
-  document.getElementById('appScreen').style.display = 'none';
-  document.getElementById('gateScreen').style.display = 'block';
-}
-
-function signOut(){
-  try { localStorage.removeItem(SESSION_KEY); } catch(e){}
-  showGate();
-}
-
-async function login(){
-  var email = document.getElementById('loginEmail').value.trim();
-  var password = document.getElementById('loginPassword').value;
-  var errEl = document.getElementById('loginError');
-  errEl.className = 'msg err';
-
-  if(!email || !password){
-    errEl.textContent = 'Enter your email and password.';
-    errEl.classList.add('show');
-    return;
-  }
-
-  var btn = document.getElementById('loginBtn');
-  btn.disabled = true;
-  btn.textContent = 'Signing in...';
-
-  try {
-    var res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'login', email: email, password: password })
-    });
-    var data = await res.json();
-    if(!res.ok){
-      errEl.textContent = data.error || 'Could not sign in.';
-      errEl.classList.add('show');
-      return;
-    }
-    try { localStorage.setItem(SESSION_KEY, data.token); } catch(e){}
-    document.getElementById('loginPassword').value = '';
-    showApp();
-  } catch(e){
-    errEl.textContent = 'Network error - try again.';
-    errEl.classList.add('show');
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Sign in';
-  }
-}
-
-function pickDays(n){
-  document.getElementById('daysInput').value = n;
-  Array.from(document.querySelectorAll('.day-chip')).forEach(function(el){
-    el.classList.toggle('active', Number(el.dataset.days) === n);
-  });
-}
-
-function clearChipSelection(){
-  Array.from(document.querySelectorAll('.day-chip')).forEach(function(el){ el.classList.remove('active'); });
-}
-
-function showMsg(text, ok){
-  var el = document.getElementById('resultMsg');
-  el.textContent = text;
-  el.className = 'msg show ' + (ok ? 'ok' : 'err');
-}
-
-async function grantAccess(){
-  var token = null;
-  try { token = localStorage.getItem(SESSION_KEY); } catch(e){}
-  if(!token){ showGate(); return; }
-
-  var email = document.getElementById('email').value.trim();
-  var plan = document.getElementById('plan').value;
-  var days = Number(document.getElementById('daysInput').value);
-
-  if(!email){ showMsg('Enter the customer\'s email.', false); return; }
-  if(!days || days <= 0){ showMsg('Pick or enter a number of days.', false); return; }
-
-  var btn = document.getElementById('submitBtn');
-  btn.disabled = true;
-  btn.textContent = 'Granting...';
-
-  try {
-    var res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-admin-session': token },
-      body: JSON.stringify({ action: 'grant', email: email, plan: plan, days: days })
-    });
-    var data = await res.json();
-
-    if(res.status === 401){
-      showMsg('Your session expired. Please sign in again.', false);
-      try { localStorage.removeItem(SESSION_KEY); } catch(e){}
-      setTimeout(showGate, 1200);
-      return;
-    }
-    if(!res.ok){
-      showMsg(data.error || 'Something went wrong.', false);
-      return;
-    }
-
-    var expiryDate = new Date(data.newExpiry);
-    var expiryStr = expiryDate.toLocaleString(undefined, { month:'short', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit' });
-    var note = data.hadExistingAccess ? ' (added on top of their existing access)' : '';
-    showMsg('Granted. ' + email + ' now has ' + data.plan + ' access until ' + expiryStr + note + '.', true);
-  } catch(e){
-    showMsg('Network error - try again.', false);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Grant access';
-  }
-}
-
-(function(){
-  var stored = null;
-  try { stored = localStorage.getItem(SESSION_KEY); } catch(e){}
-  if(stored) showApp();
-})();
-</script>
+    <label for="daysInput">Number of days</label>
+    <input id="daysInput" type="number" inputmode="numeric" min="1" max="365" placeholder="1–365" required>
+   </fieldset>
+   <button class="ez-button primary" id="submitBtn" type="submit">Grant access</button>
+   <p class="message" role="status" id="resultMsg"></p>
+  </form>
+ </section>
+ <iframe id="tool" title="Admin tool" allow="clipboard-write" hidden></iframe>
+</main>
+<script src="/js/admin.js?v=02bcd06f"></script>
 </body>
 </html>

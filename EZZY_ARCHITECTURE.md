@@ -22,7 +22,7 @@ There is no build step: the files in the repo are the files that get served.
 
 1. Push to `main` on GitHub.
 2. Vercel deploys automatically, usually live within a minute.
-3. Static files (`index.html`, `js/`, `admin.html`, `email/`) are served as they are. Each file in `api/` without a leading underscore becomes one serverless function.
+3. The app, admin shell and shared media are static. Private tool pages in `api/_admin-pages/` are bundled with the admin function. Each file in `api/` without a leading underscore becomes one serverless function.
 
 Things that break silently if skipped:
 
@@ -46,7 +46,7 @@ Environment variables (set in Vercel; never in the repo):
 
 The Supabase URL and publishable key are in `js/supabase-init.js` and are public by design. Row-level security is what protects the data.
 
-`vercel.json` holds one rewrite (`/admin` to `admin.html`) and one cron job (`/api/jobs-sync` daily at 09:00 UTC).
+`vercel.json` holds admin routes for the dashboard, design system, access, email and social tools and one cron job (`/api/jobs-sync` daily at 09:00 UTC).
 
 ## Front end
 
@@ -87,7 +87,7 @@ Rules:
 | `create-checkout-session.js` | Starts a Stripe Checkout session |
 | `stripe-webhook.js` | Updates `subscriptions` when Stripe says a payment or cancellation happened. Kept on Node because it needs the raw request body |
 | `account.js` | Self-serve `cancel`, `delete` (account) and `delete_session` |
-| `admin.js` | `/admin` `login` and `grant` (temporary free access) |
+| `admin.js` | `/admin` `login`, `session`, `tool` (authenticated HTML) and `grant` (temporary access) |
 | `ingest-knowledge.js` | Admin-only: adds one source page to the coaching library |
 
 Files starting with `_` are helpers, not endpoints. `_jobs.js` holds the feed readers, pay parsing and level and family detection.
@@ -147,8 +147,8 @@ Free, Resume Review ($9.99, one-time) and Career ($19.99 a month, everything). T
 
 | Path | What it is |
 |---|---|
-| `admin.html` | Admin page at `/admin` |
-| `email/invite.html` | Invite email builder |
+| `admin.html`, `js/admin.js` | Admin dashboard at `/admin`. Existing bookmarks render the same shell and preserve the requested tool through sign-in. |
+| `api/_admin-pages/` | Protected design gallery, invite builder, post editor and social gallery. Keep exported email images and social artwork under `email/` for recipients. |
 | `email/social/` | Instagram post templates and reels. Source and pipeline in `email/social/src` |
 | `marketing/` | Rendered reels and posts. Git-ignored on purpose |
 | `EZZY_CAREER_BRAIN.md`, `EZZY_ROADMAP.md`, `EZZY_UX_STRATEGY.md`, `EZZY_PRODUCT_AUDIT.md` | Earlier planning documents. Useful background, but not kept current |

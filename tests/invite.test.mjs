@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
-const page = readFileSync(new URL('../email/invite.html', import.meta.url), 'utf8');
+const page = readFileSync(new URL('../api/_admin-pages/invite.html', import.meta.url), 'utf8');
 
 function setup() {
   const fields = {

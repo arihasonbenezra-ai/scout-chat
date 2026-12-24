@@ -1,6 +1,6 @@
 # Ezzy design system
 
-The [marketing homepage](https://meetezzy.com/) and the approved Chat walkthrough set the visual direction. The app uses [shared styles](js/design.css), [screen layouts](js/shell.css) and [Ezzy expressions](js/face.js). Open the [component gallery](evals/design-system.html) in a browser or run `node evals/serve-design.mjs` and visit [the local guide](http://127.0.0.1:8083/). The gallery loads the app styles directly. Use its copy buttons for reusable markup.
+The [marketing homepage](https://meetezzy.com/) and the approved Chat walkthrough set the visual direction. The app uses [shared styles](js/design.css), [screen layouts](js/shell.css) and [Ezzy expressions](js/face.js). Open the [component gallery in Admin](https://app.meetezzy.com/admin/design) or run `node evals/serve-design.mjs` and visit [the local guide](http://127.0.0.1:8083/). The gallery loads the app styles directly. Use its copy buttons for reusable markup.
 
 ## Two places to work
 

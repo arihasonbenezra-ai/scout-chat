@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {pathToFileURL} = require('node:url');
+// --live needs ADMIN_STORAGE_STATE pointing to a signed-in Playwright state outside the repo.
 const {execFileSync} = require('node:child_process');
 const {chromium} = require('playwright-core');
 const social = path.resolve(__dirname,'../email/social');
@@ -11,7 +11,12 @@ const output = path.resolve(__dirname,'../marketing/instagram-posts');
 const save = process.argv.includes('--export');
 const live = process.argv.includes('--live');
 assert(!(live && save),'Only export from the local editor');
-const location = name => live ? 'https://app.meetezzy.com/email/social/'+name : pathToFileURL(path.join(social,name)).href;
+const {pathToFileURL}=require('node:url');
+const {tmpdir}=require('node:os');
+let sandbox;
+function location(name){
+  return live?'https://app.meetezzy.com/email/social/'+name:pathToFileURL(path.join(sandbox,'email/social',name)).href;
+}
 const bundle = 'Ezzy-social-posts.zip';
 
 function bundlePosts(slugs) {
@@ -28,10 +33,31 @@ with ZipFile(sys.argv[1], 'w', ZIP_DEFLATED) as archive:
 }
 
 async function run(browser) {
-  const page = await browser.newPage({viewport:{width:375,height:810}});
+  if(live && !process.env.ADMIN_STORAGE_STATE)throw Error('Set ADMIN_STORAGE_STATE to a signed-in admin browser state for --live.');
+  const top = await browser.newPage({viewport:{width:375,height:810},storageState:live?process.env.ADMIN_STORAGE_STATE:undefined});
+  if(!live){
+    // Mirror the editor's URL layout without putting private HTML back in the public tree.
+    sandbox=fs.mkdtempSync(path.join(tmpdir(),'ezzy-studio-'));
+    const dir=path.join(sandbox,'email/social');
+    fs.mkdirSync(dir,{recursive:true});
+    for(const name of fs.readdirSync(social))fs.symlinkSync(path.join(social,name),path.join(dir,name));
+    for(const name of ['favicon.svg','js'])fs.symlinkSync(path.resolve(__dirname,'..',name),path.join(sandbox,name));
+    for(const [name,file] of [['make','make'],['social','index']]){
+      fs.copyFileSync(path.resolve(__dirname,'../api/_admin-pages/'+name+'.html'),path.join(dir,file+'.html'));
+    }
+  }
+  async function openPage(file){
+    await top.goto(location(file));
+    if(!live)return top;
+    await top.waitForSelector('#tool:not([hidden])');
+    const frame=await (await top.locator('#tool').elementHandle()).contentFrame();
+    await frame.waitForSelector('main');
+    return frame;
+  }
+  let page;
   const errors = [];
-  page.on('pageerror', error=>errors.push(error.message));
-  await page.goto(location('make.html'));
+  top.on('pageerror', error=>errors.push(error.message));
+  page=await openPage('make.html');
   await page.evaluate(()=>document.fonts.ready);
   assert(await page.evaluate(()=>document.fonts.check('500 48px Geist')));
   const slugs = await page.locator('#post option').evaluateAll(nodes=>nodes.map(n=>n.value));
@@ -65,7 +91,7 @@ async function run(browser) {
   await page.fill('#headline','Meet your coach.');
   await page.waitForSelector('#download[href]');
   if (save) bundlePosts(slugs);
-  await page.goto(location(live ? '' : 'index.html'));
+  page=await openPage('index.html');
   assert.equal(await page.locator('.grid img').count(),slugs.length);
   await page.evaluate(async()=>{
     await document.fonts.ready;
@@ -73,20 +99,23 @@ async function run(browser) {
   });
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   const [download] = await Promise.all([
-    page.waitForEvent('download'),
+    top.waitForEvent('download'),
     page.locator('a[href$=".zip"]').click()
   ]);
   assert.equal(download.suggestedFilename(),bundle);
   assert(fs.readFileSync(await download.path()).equals(fs.readFileSync(path.join(social,bundle))));
   await page.locator('.grid a[href*="post=career-brain"]').first().click();
-  await page.waitForSelector('#download[href]');
-  assert.equal(await page.inputValue('#post'),'career-brain');
-  await page.goBack();
+  await top.waitForURL('**/make.html?post=career-brain');
+  if(live)page=top.frameLocator('#tool');
+  await page.locator('#download[href]').waitFor();
+  assert.equal(await page.locator('#post').inputValue(),'career-brain');
+  page=await openPage('index.html');
   if (save) {
     await page.setViewportSize({width:1150,height:1200});
     await page.locator('.grid').screenshot({path:path.join(output,'preview.png')});
   }
   const reels = await page.locator('.reels a').evaluateAll(nodes=>nodes.map(n=>n.href));
+  page=top;
   for (const url of reels) {
     await page.goto(url);
     await page.evaluate(()=>document.fonts.ready);
@@ -107,7 +136,10 @@ async function run(browser) {
 }
 
 (async()=>{
-  const browser = await chromium.launch({channel:'chrome'});
+  const browser = await chromium.launch(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'});
   try {await run(browser);}
-  finally {await browser.close();}
+  finally {
+    await browser.close();
+    if(sandbox)fs.rmSync(sandbox,{recursive:true,force:true});
+  }
 })().catch(error=>{console.error(error);process.exitCode=1;});

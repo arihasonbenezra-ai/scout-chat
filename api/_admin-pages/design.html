@@ -83,6 +83,13 @@ footer{padding:32px 0;border-top:1px solid var(--line)}
 <script src="../js/face.js"></script>
 <script>
 const $=s=>document.querySelector(s);
+// Keep section links inside the guide when it runs in the admin workspace.
+if(location.href==='about:srcdoc'){
+ $('header .logo').hidden=true;
+ for(const link of document.querySelectorAll('a[href^="#"]')){
+  link.onclick=e=>{e.preventDefault();$(link.hash)?.scrollIntoView()};
+ }
+}
 let timer;
 function notice(text){$('#notice').textContent=text;clearTimeout(timer);timer=setTimeout(()=>$('#notice').textContent='',2200)}
 async function copy(value){try{await navigator.clipboard.writeText(value);notice('Copied')}catch{prompt('Copy this value',value)}}
