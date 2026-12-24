@@ -89,7 +89,7 @@
     if(thinking) state='thinking';
     if(listening) state='listening';
     paint(header,state);
-    paint(welcome,state==='sleeping' ? state : 'default');
+    paint(welcome,listening || asleep ? state : (welcome.matches(':hover')?'curious':'default'));
   }
   function react(name){
     clearTimeout(resetTimer);

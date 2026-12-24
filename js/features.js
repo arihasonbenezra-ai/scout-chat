@@ -41,8 +41,8 @@ window._plan = null;
 async function loadPlan(uid){
   try{
     var r = await window.supabaseClient.from('subscriptions').select('plan,status,current_period_end,resume_review_credits').eq('user_id', uid).maybeSingle();
-    window._plan = r.data || null;
-  }catch(e){ window._plan = null; }
+    if(uid===DASH_OWNER)window._plan = r.data || null;
+  }catch(e){ if(uid===DASH_OWNER)window._plan = null; }
 }
 // Back from Stripe. The webhook that writes the subscription row lands a
 // few seconds after the redirect, so the plan loaded at boot is still the
@@ -76,7 +76,7 @@ async function settleCheckout(uid){
   closePricingModal();
   renderPlanMenuItem();
   if(DASH_ON) loadDashboard();
-  else if(isCareerPlan() && !MODE) showDashboard();
+  else EzzyChat.personalize();
 }
 function planActive(){
   var p = window._plan;
@@ -235,9 +235,9 @@ function dashShowHelp(){
   if(!body) return;
   setDashHash('help');
   var part = function(t, s){ return '<div class="help-part"><div class="help-t">' + t + '</div><div class="dash-text">' + s + '</div></div>'; };
-  var inner = '<div class="dash-text" style="font-size:17px">One coach that knows your resume, your target and your last session. Nothing on My Career is a guess: every number and claim links back to your resume, your answers, or a source. Here is what each part does and when to use it.</div>'
-    + '<div class="dash-label" style="margin-top:8px">The parts</div>'
-    + part('My Career', 'Home. Your target, what Ezzy knows about you, your latest scorecard, open roles that fit, and the opportunities you\u2019re chasing. Start here, and come back here.')
+  var inner = '<div class="dash-text" style="font-size:17px">Start in Chat when you want to talk something through. Open My Career to act on a saved role, review progress or pick up a session.</div>'
+    + part('Chat', 'Type or dictate a question, attach a resume or choose a suggested action. Career members can also ask open-ended coaching questions.')
+    + part('My Career', 'Find your target, saved experience, scores, roles and applications here. Switch back to Chat to return to your conversation.')
     + part('Resume Review', 'Drop your resume, and a posting if you have one. You get a recruiter-style review with a scorecard and rewrites built only from what your resume already says. Ezzy keeps what it learns about you. Dropping a new resume replaces the old one.')
     + part('Practice Q&amp;A', 'Five interview questions for your target role. Feedback on each one quotes your own words. After the fifth you get a scorecard, every mark tied to something you said.')
     + part('STAR Coaching', 'Build one story at a time: situation, task, action, result. Each story you tell is saved to your story bank in your own words, and Mock Interview asks about them. From a Direction or an opportunity, STAR aims at the gaps that need a story.')
@@ -264,6 +264,7 @@ var DASH_OWNER = null;
 function resetCareerView(uid){
   if(DASH_OWNER === uid) return;
   DASH_OWNER = uid;
+  ONB = null; ONB_DONE = false;
   DASH_PROFILE = BRAIN_PROFILE = DASH_ROLE = DASH_ROLES = ROLE_VIEW = OPP_CURRENT = OPP_RETURN = null;
   DASH_CLAIMS = [];
   ROLE_QUERY = '';
@@ -274,16 +275,11 @@ function resetCareerView(uid){
 function showDashboard(skipLoad){
   var el = document.getElementById('dashboard');
   if(!el) return;
-  if(emptyState) emptyState.style.display = 'none';
-  setInputAreaVisible(false);
-  if(modePill) modePill.style.display = 'none';
-  if(roleLabel) roleLabel.style.display = 'none';
-  if(dotSep) dotSep.style.display = 'none';
-  var sob=document.getElementById('startOverBtn'); if(sob) sob.classList.remove('show');
+  EzzyChat.navigate(true);
   el.classList.add('show');
   var mi = document.getElementById('mainInner'); if(mi) mi.style.display = 'none';
   DASH_ON = true;
-  var nav = document.getElementById('navHome'); if(nav) nav.classList.remove('off');
+  updateDropZoneVisibility();
   syncBackToOpp();
   if(!skipLoad) loadDashboard();
 }
@@ -293,14 +289,14 @@ function hideDashboard(){
   if(el) el.classList.remove('show');
   var mi = document.getElementById('mainInner'); if(mi) mi.style.display = '';
   DASH_ON = false;
-  var nav = document.getElementById('navHome'); if(nav) nav.classList.add('off');
+  EzzyChat.navigate(false);
+  updateDropZoneVisibility();
   syncBackToOpp();
   if(!DASH_BOOT_HASH) setDashHash('');
 }
 
 function goToDashboard(){
-  if(isSending) return;
-  clearChatState();
+  if(isSending){showSimpleToast('Please wait for Ezzy to finish replying.');return;}
   showDashboard();
 }
 
@@ -332,7 +328,7 @@ function oppFocus(o){
   var last = outs.filter(function(x){ return x.detail && (x.detail.round || x.detail.debrief); })[0];
   var round = last && last.detail.round ? last.detail.round : (last && last.kind === 'recruiter_screen' ? 'recruiter screen' : '');
   var debrief = last && last.detail.debrief ? last.detail.debrief : null;
-  if(!gaps.length && !round && !debrief) return null;
+  if(!gaps.length && !round && !debrief && !o.company && !o.role_title) return null;
   return { role: o.role_title, company: o.company || '', items: gaps.map(function(g){ return { requirement: g.requirement, status: g.status, note: g.note || '' }; }), round: round, debrief: debrief };
 }
 async function practiceFocusFromOpportunity(id){
@@ -363,8 +359,19 @@ async function dashResume(){
   resumeDropDismissed = false;
   inputEl.disabled = false;
   inputEl.placeholder = 'Type your answer...';
+  var owner=DASH_OWNER;
   await startMode('resume', 'Resume Feedback');
+  if(owner!==DASH_OWNER||MODE!=='resume')return;
   if(RESUME_STAGE !== 'awaiting_resume') await startNewResumeReview();
+}
+async function dashReviewSaved(){
+  var text=DASH_PROFILE && DASH_PROFILE.resume_text;
+  var owner=DASH_OWNER;
+  await dashResume();
+  if(!text || owner!==DASH_OWNER || MODE!=='resume' || RESUME_STAGE!=='awaiting_resume')return;
+  resumeDropDismissed=true;
+  updateDropZoneVisibility();
+  handleSendText(text);
 }
 function dashResearch(){
   hideDashboard();
@@ -493,14 +500,13 @@ function dashRoleFamily(role){
 }
 
 async function loadDashboard(destination){
-  OPP_RETURN = null;
   var body = document.getElementById('dashBody');
   if(!body || !window.supabaseClient) return;
   var sessionRes = await window.supabaseClient.auth.getSession();
   var session = sessionRes.data && sessionRes.data.session;
   if(!session){ body.innerHTML = '<div class="dash-loading">Sign in to see your career.</div>'; return; }
   var uid = session.user.id;
-  resetCareerView(uid);
+  if(uid!==DASH_OWNER || !DASH_ON)return;
   var sb = window.supabaseClient;
   var q = await Promise.all([
     sb.from('career_profile').select('*').eq('user_id', uid).maybeSingle(),
@@ -513,7 +519,7 @@ async function loadDashboard(destination){
     import('./prep-trends.js?v=6997794b'),
     import('./role-match.js?v=dfd6b7fd')
   ].map(function(pr){ return pr.then(function(r){ return r; }, function(e){ return {error:e}; }); }));
-  if(uid !== DASH_OWNER) return;
+  if(uid !== DASH_OWNER || !DASH_ON) return;
   var profile = (q[0] && q[0].data) || {};
   var claims = (q[1] && q[1].data) || [];
   var scores = (q[2] && q[2].data) || [];
@@ -539,7 +545,7 @@ async function loadDashboard(destination){
     await dashShowRoles();
     return;
   }
-  if(dashNeedsOnboarding(d)){ setDashHash(''); renderOnboarding(body, d); return; }
+  EzzyChat.setInterview(isCareerPlan()?EzzyChat.recent(opps):null);
   ONB = null;
   if(DASH_BOOT_HASH){ var bh = DASH_BOOT_HASH; DASH_BOOT_HASH = null; if(routeDashHash(bh)) return; }
   setDashHash('');
@@ -583,31 +589,71 @@ function renderDashboard(body, d){
   var locked = !isCareerPlan();
   var EDIT = 'dashEditTarget()';
 
-  // Greeting + primary actions
-  var sub = latest && latest.overall != null
-    ? 'Your latest set scored ' + latest.overall + ' out of 10. Your scorecard shows where to focus next.'
-    : (p.target_role_title ? 'Run a Practice set to get your first scorecard.' : 'Start by telling Ezzy what you\u2019re going for, or paste your resume.');
-  html += '<div class="dash-top"><div><h1 class="dash-h1">' + dashGreeting(d.name) + '</h1><div class="dash-sub">' + sub + '</div></div></div>';
+  const target = p.target_role_title;
+  html += '<div class="dash-top"><div><h1 class="dash-h1">My Career</h1><div class="dash-sub">' +
+    (target ? 'Working toward <strong>'+escapeHtml(target)+'</strong>' : 'Your goals, experience and coaching history.')+
+    '</div></div><button class="ez-button" onclick="dashEditTarget()">'+(target?'Edit goal':'Set a goal')+'</button></div>';
 
   // Cards show up as they get data. A new person sees the target and what
   // to do next, nothing else; the rest of the page fills in as they use Ezzy.
   var hasKnown = !!(d.claims.length || p.current_role_title || d.resumeScore || p.resume_text || p.resume_updated_at);
   var hasRoles = !!roleProfile(p).target_role_title;
-  var fresh = !latest && !hasKnown && !d.past.length && !d.stories.length && !d.opps.length;
-  html += '<div class="dash-grid' + (fresh ? ' two' : '') + '">';
-
-  var showPlan = !locked && !fresh && !d.strategyUnavailable;
-  html += '<nav class="career-shortcuts" aria-label="Career shortcuts">'
-    + '<button onclick="dashShowRoles()">Roles</button><button onclick="dashPractice()">Practice</button>'
-    + (locked ? '<button onclick="dashResume()">Resume</button>' : '<button onclick="dashShowOpportunities()">Applications</button>') + '</nav>';
-  if(showPlan) html += '<section id="careerPlan" class="dash-card span3" aria-label="Career strategy" hidden></section>';
+  const fresh = !latest && !hasKnown && !d.past.length && !d.stories.length && !d.opps.length;
+  html += '<div class="dash-grid overview">';
+  const showPlan = !locked && !fresh && !d.strategyUnavailable;
+  const focus = !locked && EzzyChat.recent(d.opps);
+  const featured = focus || (!locked && d.opps.find(o=>['screening','applied','considering'].includes(o.stage) && o.role_title));
+  const company = featured && (featured.company || featured.role_title);
+  html += '<section class="ez-card up-next"><div class="ez-label">Up next</div>';
+  if(featured){
+    html += '<h2>Get ready for '+escapeHtml(company)+'.</h2><p>'+escapeHtml(featured.role_title)+' · '+escapeHtml(OPP_STAGE_LABEL[featured.stage])+'</p>'
+      + '<div class="ez-actions"><button class="ez-button primary" id="dashPracticeNext">Practice in Chat</button><button class="ez-button" id="dashViewNext">View role</button></div>';
+  }else if(target){
+    html += '<h2>Explore '+escapeHtml(target)+' roles.</h2><p>Compare open roles with your skills and career goals.</p>'
+      + '<div class="ez-actions"><button class="ez-button primary" onclick="dashShowRoles()">Find roles</button><button class="ez-button" onclick="dashPractice()">Practice in Chat</button></div>';
+  }else{
+    html += '<h2>What would you like to do next?</h2><p>Start with a role you have in mind or explore a new direction.</p>'
+      + '<div class="ez-actions"><button class="ez-button primary" onclick="dashShowRoles()">Explore roles</button><button class="ez-button" onclick="dashEditTarget()">Set a goal</button></div>';
+  }
+  html += '</section>';
+  // Readiness
+  if(latest){
+  html += '<div class="dash-card"><div class="dash-label">Interview practice</div>';
+  if(latest.overall != null){
+    html += '<div class="dash-big"><div class="dash-big-n">' + latest.overall + '</div><div class="dash-big-d">/ 10</div></div>'
+      + '<div class="dash-text">From your ' + escapeHtml(SESSION_MODE_LABELS[latest.mode]||latest.mode) + ' set on ' + dashDate(latest.created_at) + '. Computed from ' + latest.scored_dims + ' of ' + latest.total_dims + ' rubric dimensions, every score tied to your own words.</div>';
+  } else {
+    html += '<div class="dash-big"><div class="dash-big-n" style="font-size:28px">Not rated yet</div></div><div class="dash-text">Your last set didn\u2019t have enough verifiable evidence to score. Fuller answers fix that.</div>';
+  }
+  var hist = d.scores.slice(0,4).reverse();
+  html += '<div class="dash-bars">';
+  for(var i=0;i<4;i++){
+    var sc = hist[i - (4 - hist.length)];
+    if(i < 4 - hist.length || !sc || sc.overall == null) html += '<div class="dash-bar" style="height:6px"></div>';
+    else html += '<div class="dash-bar' + (i===3?' now':'') + '" style="height:' + Math.max(6, Math.round(sc.overall/10*32)+6) + 'px" title="' + sc.overall + '/10"></div>';
+  }
+  html += '</div><div class="ez-actions"><button class="ez-button" onclick="dashPractice()">Practice again</button><button class="ez-link" onclick="dashShowSessions()">View history</button></div></div>';
+    }else{
+    html+='<section class="ez-card"><h2>Interview practice</h2><p>Answer a practice question and get feedback. Finish a set to see your scorecard here.</p><div class="ez-actions"><button class="ez-button" onclick="dashPractice()">Start practicing</button></div></section>';
+  }
+  html+='<section class="ez-card wide"><div class="dash-card-head"><h2>Roles &amp; applications</h2><div class="ez-actions"><button class="ez-link" onclick="dashShowRoles()">Find roles</button>'
+    +(!locked?'<button class="ez-link" onclick="dashAddOpportunity()">＋ Add role</button>':'')+'</div></div>';
+  if(!locked){
+    html+=d.opps.length ? d.opps.slice(0,3).map(dashOppRow).join('') : '<p>Add a job posting to check your fit and track each step of your application.</p>';
+    html+='<div class="ez-actions"><button class="ez-link" onclick="dashShowOpportunities()">View all applications →</button></div>';
+  }else{
+    html+='<p>Search open roles by title. Application tracking and fit checks are included in Career.</p><div class="ez-actions"><button class="ez-link" onclick="openPricingModal()">See plans</button></div>';
+  }
+  html+='</section>';
 
   // Start here: the three things a new account needs before Ezzy has
   // enough to work with. Each ticks itself off; the card goes when all do.
   var stepResume = !!(p.resume_text || p.resume_updated_at || d.resumeScore || d.claims.length);
   var stepTarget = !!p.target_role_title;
   var stepPractice = !!(latest || d.past.some(function(x){ return x.mode === 'practice'; }));
-  if(!(stepResume && stepTarget && stepPractice)){
+  if(dashNeedsOnboarding(d)){
+    html+='<div class="ez-actions wide"><button id="dashSetup" class="ez-link">Set up My Career with Ezzy →</button></div>';
+  }else if([stepResume,stepTarget,stepPractice].filter(Boolean).length<2){
     let remaining = 0;
     const step = function(done, title, detail, action){
       if(done) return '';
@@ -648,28 +694,8 @@ function renderDashboard(body, d){
   }
   html += '</div>';
 
-  // Readiness
-  if(latest){
-  html += '<div class="dash-card dark"><div class="dash-label">Interview readiness</div>';
-  if(latest.overall != null){
-    html += '<div class="dash-big"><div class="dash-big-n">' + latest.overall + '</div><div class="dash-big-d">/ 10</div></div>'
-      + '<div class="dash-text">From your ' + escapeHtml(SESSION_MODE_LABELS[latest.mode]||latest.mode) + ' set on ' + dashDate(latest.created_at) + '. Computed from ' + latest.scored_dims + ' of ' + latest.total_dims + ' rubric dimensions, every score tied to your own words.</div>';
-  } else {
-    html += '<div class="dash-big"><div class="dash-big-n" style="font-size:28px">Not rated yet</div></div><div class="dash-text">Your last set didn\u2019t have enough verifiable evidence to score. Fuller answers fix that.</div>';
-  }
-  var hist = d.scores.slice(0,4).reverse();
-  html += '<div class="dash-bars">';
-  for(var i=0;i<4;i++){
-    var sc = hist[i - (4 - hist.length)];
-    if(i < 4 - hist.length || !sc || sc.overall == null) html += '<div class="dash-bar" style="height:6px"></div>';
-    else html += '<div class="dash-bar' + (i===3?' now':'') + '" style="height:' + Math.max(6, Math.round(sc.overall/10*32)+6) + 'px" title="' + sc.overall + '/10"></div>';
-  }
-  html += '</div></div>';
-  }
-
   // What Ezzy knows
   var rsLow = dashResumeLow(d.resumeScore);
-  if(hasKnown){
   html += '<div class="dash-card memory"><div class="dash-card-head"><div class="dash-label">Career Brain</div>' + (d.claims.length ? '<button class="dash-link" id="dashClaimsToggle" onclick="toggleDashClaims()">See all</button>' : '') + '</div>';
   if(d.claims.length || p.current_role_title){
     // Two separate facts, kept separate: the current role (and its industry),
@@ -679,8 +705,13 @@ function renderDashboard(body, d){
     if(line1) html += '<div class="dash-text"><strong>' + line1 + '</strong>' + (line2 ? '<br><span style="color:#6B6B6B">' + line2 + '</span>' : '') + '</div>';
     else if(line2) html += '<div class="dash-text">' + line2 + '</div>';
     DASH_CLAIMS = d.claims;
+    var recentExperience=d.claims.find(c=>c.claim_type==='experience' && c.status==='fact');
+    if(recentExperience)html+='<p class="dash-text">'+escapeHtml(recentExperience.label.slice(0,180))+(recentExperience.label.length>180?'…':'')+'</p>';
     html += '<div class="dash-chips" id="dashClaims">' + dashClaimChips(false) + '</div>';
   }
+  if(!hasKnown)html+='<p>Your skills and experience will appear here as you share them with Ezzy.</p>';
+  if(!locked)html+='<div class="ez-actions"><button class="ez-link" onclick="EzzyChat.saveExperience()">＋ Add experience</button></div>';
+  html+='</div><div class="dash-card"><div class="dash-label">Resume</div>';
   // Latest resume score, from the review's rubric pass. Not readiness.
   if(d.resumeScore){
     var rs = d.resumeScore;
@@ -695,8 +726,8 @@ function renderDashboard(body, d){
       ? 'Resume on file' + (p.resume_updated_at ? ' from ' + dashDate(p.resume_updated_at) : '') + '.'
       : 'No resume on file.') + '</span>'
     + '<button class="dash-link" onclick="dashResume()">' + (p.resume_updated_at || p.resume_text ? 'Replace it' : 'Add one') + '</button></div>';
-  html += '</div>';
-  }
+  html += '<div class="ez-actions"><button class="ez-button" onclick="dashReviewSaved()">Review in Chat</button></div></div>';
+  if(showPlan) html += '<section id="careerPlan" class="dash-card span3" aria-label="Career strategy" hidden></section>';
 
   var dimTrend = function(name){
     return d.trends.find(function(t){ return t.dimension === name; });
@@ -757,12 +788,12 @@ function renderDashboard(body, d){
 
   // The last row: sessions, stories, opportunities, whichever exist. Two
   // cards share the width; one takes it all; three sit as thirds.
-  var lastRow = (d.past.length ? 1 : 0) + (!locked && d.stories.length ? 1 : 0) + (!locked && d.opps.length ? 1 : 0);
+  var lastRow = (d.past.length ? 1 : 0) + (!locked && d.stories.length ? 1 : 0);
   var lastCls = lastRow === 1 ? ' span3' : lastRow === 2 ? ' half' : '';
 
   // Past sessions
   if(d.past.length){
-  html += '<div class="dash-card' + lastCls + '"><div class="dash-card-head"><div class="dash-label">Sessions</div><button class="dash-link" onclick="dashShowSessions()">All</button></div>';
+  html += '<div class="dash-card' + lastCls + '"><div class="dash-card-head"><div class="dash-label">Coaching history</div><button class="dash-link" onclick="dashShowSessions()">All</button></div>';
   html += d.past.map(dashSessionRow).join('');
   html += '</div>';
   }
@@ -777,18 +808,15 @@ function renderDashboard(body, d){
   html += '</div>';
   }
 
-  // Opportunities
-  if(d.opps.length){
-  html += '<div class="dash-card' + lastCls + '"><div class="dash-card-head"><div class="dash-label">Opportunities</div><button class="dash-link" onclick="dashShowOpportunities()">All</button></div>';
-  html += d.opps.slice(0,3).map(dashOppRow).join('');
-  html += '<button class="dash-link" style="align-self:flex-start" onclick="dashAddOpportunity()">+ Add a posting</button>';
+  }
   html += '</div>';
-  }
-
-  }
-  html += '</div>'; // grid
-  html += '<div class="dash-foot">Nothing on this page is a guess. Every number and claim links back to your resume, your answers, or a source.</div>';
   body.innerHTML = html;
+  if(featured){
+    body.querySelector('#dashPracticeNext').onclick=()=>EzzyChat.practice(featured.id);
+    body.querySelector('#dashViewNext').onclick=()=>dashShowOpportunity(featured.id);
+  }
+  const setup=body.querySelector('#dashSetup');
+  if(setup)setup.onclick=()=>renderOnboarding(body,d);
   dashFillRatings(body);
   body.parentNode.scrollTop = 0;
   if(showPlan) loadCareerPlan(body.querySelector('#careerPlan'),d);
@@ -796,7 +824,7 @@ function renderDashboard(body, d){
 }
 
 // --- Past sessions (archived conversations, read-only) ------------------
-var SESSION_MODE_LABELS = { practice:'Practice Q&A', star:'STAR Coaching', mock:'Mock Interview', resume:'Resume Review', research:'Company Research', decide:'Talk it through' };
+var SESSION_MODE_LABELS = { chat:'Chat', practice:'Practice Q&A', star:'STAR Coaching', mock:'Mock Interview', resume:'Resume Review', research:'Company Research', decide:'Talk it through' };
 
 function recordReadinessScore(reply){
   if(!window.supabaseClient || !window._currentConversationId || !reply) return;
@@ -813,7 +841,7 @@ function recordReadinessScore(reply){
 // opening a mode and leaving are not sessions.
 function dashSessionHasContent(r){
   if(!r) return false;
-  if(r.archived_at) return true;
+  if(r.archived_at || r.mode==='chat' || r.mode==='decide') return true;
   if(r.mode==='practice'||r.mode==='star'||r.mode==='mock') return (r.answer_count||0) > 0;
   if(r.mode==='resume') return r.resume_stage === 'feedback_given';
   if(r.mode==='research') return !!r.research_stage && r.research_stage !== 'awaiting_company' && r.research_stage !== 'generating_brief';
@@ -834,6 +862,7 @@ function dashSessionRow(r){
 // A live session reopens in its mode (the mode restores its own
 // conversation); archived ones are read-only transcripts.
 function dashOpenLiveSession(id, mode, role){
+  if(mode==='chat'){EzzyChat.resumeChat(id);return;}
   if(mode==='resume'){
     hideDashboard();
     ROLE = role || null; window.ROLE = ROLE;
@@ -941,6 +970,7 @@ function dashEditTarget(){
   if(!card){ showDashboard(); return; }
   card.innerHTML = '<div class="dash-card-head"><div class="dash-label">Your target</div><button class="dash-link" onclick="loadDashboard()">Cancel</button></div>'
     + renderTargetBlock(DASH_PROFILE, true);
+  card.scrollIntoView({block:'center'});
   var role = document.getElementById('tgtRole'); if(role) role.focus();
 }
 

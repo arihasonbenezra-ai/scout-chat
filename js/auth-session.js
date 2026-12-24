@@ -59,7 +59,16 @@
 })();
 
 async function updateAuthUI(user){
-  if(typeof resetCareerView === "function") resetCareerView(user?.id || null);
+  const previous=DASH_OWNER;
+  resetCareerView(user?.id || null);
+  if(previous!==DASH_OWNER){
+    window._plan=null;
+    document.getElementById('authUserName').textContent='';
+    document.getElementById('experienceDialog').close();
+    document.getElementById('experienceForm').reset();
+    if(previous){hideDashboard();clearChatState();}
+    EzzyChat.identity();
+  }
   var signInBtn = document.getElementById('authSignInBtn');
   var userMenu = document.getElementById('authUserMenu');
   if(!signInBtn || !userMenu) return;
@@ -76,7 +85,8 @@ async function updateAuthUI(user){
       displayName = (user.user_metadata && user.user_metadata.name) || user.email.split('@')[0];
     }
     
-    var initial = displayName.charAt(0).toUpperCase();
+    if(DASH_OWNER!==user.id)return;
+    var initial=displayName.trim().split(/\s+/).slice(0,2).map(n=>n.charAt(0)).join('').toUpperCase();
     document.getElementById('authUserInitial').textContent = initial;
     document.getElementById('authUserName').textContent = displayName;
     document.getElementById('authUserEmail').textContent = user.email;
@@ -85,18 +95,15 @@ async function updateAuthUI(user){
     
     // Migrate anonymous data first (if any), then check onboarding
     await migrateAnonymousToAccount(user);
+    if(DASH_OWNER!==user.id)return;
     const onboarding = checkAndShowOnboarding(user);
-    // Two versions of Ezzy: Career plan accounts get the dashboard as home;
-    // Job Search / free accounts keep the pill landing and can open the
-    // dashboard as a locked preview from the My Career link.
     await loadPlan(user.id);
+    if(DASH_OWNER!==user.id)return;
     renderPlanMenuItem();
-    var navHome = document.getElementById('navHome');
-    if(navHome) navHome.classList.add('show');
-    if(typeof DASH_OWNER !== 'undefined' && DASH_OWNER !== user.id) return;
+    EzzyChat.personalize();
     if(requestedPlan) clearRoleIntent();
     if(roleIntentPending()) openRoleSearch();
-    else if(isCareerPlan() && !DASH_ON && !MODE && emptyState && emptyState.style.display !== 'none') showDashboard();
+    else if(DASH_BOOT_HASH && !DASH_ON && !MODE) showDashboard();
     settleCheckout(user.id);
     if(requestedPlan){
       await onboarding;
@@ -105,8 +112,7 @@ async function updateAuthUI(user){
   } else {
     signInBtn.style.display = 'inline-flex';
     userMenu.style.display = 'none';
-    var navHome2 = document.getElementById('navHome');
-    if(navHome2) navHome2.classList.remove('show');
+    EzzyChat.identity();
     hideDashboard();
     if(requestedPlan && !document.getElementById('authModal').classList.contains('active')) showAuthModal('signup');
   }
@@ -129,6 +135,10 @@ async function signOut(){
   showGoodbyeOverlay(displayName);
 }
 function clearChatState(){
+  chatEpoch++;
+  isSending=false;
+  RESEARCH_COMPANY=''; RESEARCH_STAGE='idle'; TARGET_HINT=null;
+  window._pendingVoice=null;
   convoHistory = [];
   MODE = null; ROLE = null; TRAINER_MODE = null;
   RESUME_STAGE = null; RESUME_TEXT = ''; JD_TEXT = ''; PENDING_JD = null;
@@ -142,6 +152,7 @@ function clearChatState(){
   if(dotSep) dotSep.style.display = 'none';
   if(emptyState) emptyState.style.display = '';
   if(typeof resetEmptyStateToStage1 === 'function') resetEmptyStateToStage1();
+  EzzyChat.reset();
   if(typeof syncWindowState === 'function') syncWindowState();
 }
 // Cancel and delete, self-serve. No email to anyone.

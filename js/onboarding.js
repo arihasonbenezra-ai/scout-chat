@@ -64,6 +64,7 @@ async function handleOnboardingSubmit(e){
     // Update header display with new name
     document.getElementById('authUserInitial').textContent = name.charAt(0).toUpperCase();
     document.getElementById('authUserName').textContent = name;
+    EzzyChat.welcome();
   } catch(err){
     console.error('Onboarding save error:', err);
     errEl.textContent = err.message || 'Could not save. Try again.';

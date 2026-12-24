@@ -1,7 +1,9 @@
 
 async function loadConversationForMode(modeId){
   if(!window.supabaseClient) return false;
+  var epoch=window.chatEpoch;
   var session = await window.supabaseClient.auth.getSession();
+  if(epoch!==window.chatEpoch)return false;
   if(!session.data.session) return false;
   var userId = session.data.session.user.id;
   
@@ -19,6 +21,7 @@ async function loadConversationForMode(modeId){
   else { query = query.is('role', null); }
   var convoRes = await query.maybeSingle();
   
+  if(epoch!==window.chatEpoch)return false;
   if(convoRes.error || !convoRes.data){ window._prepMeta = { restart_count: 0, answer_count: 0 }; return false; }
   var convo = convoRes.data;
   
@@ -29,6 +32,7 @@ async function loadConversationForMode(modeId){
     .eq('conversation_id', convo.id)
     .order('created_at', { ascending: true });
   
+  if(epoch!==window.chatEpoch)return false;
   if(msgRes.error || !msgRes.data || msgRes.data.length === 0){
     // Conversation exists but no messages — treat as fresh (but keep its
     // restart/answer counts: a just-restarted set still counts as used)
@@ -80,6 +84,7 @@ async function loadConversationForMode(modeId){
   // same root cause as the "no button" report, just a different path in.
   if(modeId === 'resume' && convo.resume_stage === 'feedback_given'){
     var gaps = await fetchGapsForJd(userId, convo.jd_text);
+    if(epoch!==window.chatEpoch)return false;
     if(gaps.length) appendGapAnalysis(gaps);
     appendDownloadButton();
   }

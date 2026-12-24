@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ezzy · Design system</title>
+<link rel="icon" href="../favicon.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;display=swap">
+<link rel="stylesheet" href="../js/design.css">
+<link rel="stylesheet" href="../js/face.css">
+<link rel="stylesheet" href="../js/shell.css">
+<style>
+body{line-height:1.65}main,header,footer{width:min(var(--shell-width),89%);margin:auto}
+header,nav,.row,.logo{display:flex;align-items:center;gap:20px;flex-wrap:wrap}header,.row{justify-content:space-between}
+header{padding:24px 0}.logo{gap:5px;font-size:25px;font-weight:600;letter-spacing:-.04em}
+a{color:inherit;text-decoration:none;font-size:14px;font-weight:500}a:hover{text-decoration:underline;text-underline-offset:4px}
+h1,h2,h3,p{margin:0}p{color:var(--muted)}h1,h2{letter-spacing:-.045em;font-weight:500;line-height:1.12}
+h1{font-size:clamp(46px,5.4vw,70px);margin:16px 0}h2{font-size:36px;margin-bottom:24px}h3{font-weight:500;letter-spacing:-.03em}
+.hero{padding:68px 0 84px;display:flex;align-items:center;justify-content:space-between;gap:30px}
+.hero svg{width:clamp(100px,18vw,200px)}.hero p{max-width:500px;font-size:18px}
+section{border-top:1px solid var(--line);padding:48px 0}.palette,.columns,.faces{display:grid;gap:16px;grid-template-columns:repeat(5,1fr)}
+.columns{grid-template-columns:1fr 1fr}.faces{grid-template-columns:repeat(5,1fr)}
+.palette button,.faces button{padding:0;border:0;background:transparent;cursor:pointer;text-align:left;color:var(--ink);font:inherit}
+.palette i{height:88px;display:block;margin-bottom:8px;border:1px solid #25242214;border-radius:9px}
+.palette span,.faces span{display:block;font-size:13px;color:var(--muted)}
+.examples{display:grid;gap:18px}.examples>div>small{display:block;margin-top:5px;color:var(--muted)}
+.faces button{text-align:center;padding:10px}.faces svg{width:72px;max-width:100%}
+.faces button:hover{background:var(--blush);border-radius:12px}
+.ez-card{display:grid;gap:16px;align-content:start}.ez-card .ez-actions{margin-top:4px}
+.ez-card .ez-link{justify-self:start}.ez-link{color:var(--link)}
+#notice:not(:empty){position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:white;padding:10px 18px;border-radius:8px;z-index:2}
+footer{padding:32px 0}#sample{width:100%;margin:auto;background:white}.send-btn,.mic-btn{display:grid;place-items:center;margin-left:0;cursor:pointer;color:white;border:0;background:var(--ink)}.send-btn:disabled{background:#efede9;color:var(--muted)}
+#sample .mic-btn{margin-left:auto}#sample .mic-btn.listening{margin-left:0}
+#sample textarea{outline:none}.preview{max-width:var(--chat-width);margin:28px auto}
+@media(max-width:760px){.hero{padding:26px 0 42px}.hero svg{display:none}.palette,.faces{grid-template-columns:repeat(2,1fr)}.columns{grid-template-columns:1fr}nav{gap:14px}}
+</style></head>
+<body>
+<header><div class="logo"><img src="../favicon.svg" width="42" alt="">Ezzy.</div><nav><a href="#color">Color</a><a href="#type">Type</a><a href="#controls">Controls</a><a href="#chat">Chat</a><a href="#expression">Expressions</a></nav></header>
+<main>
+<div class="hero"><div><div class="ez-label">Product design</div><h1>Ezzy design system.</h1><p>Give people room to think in Chat and a clear next step in My Career. Use color to draw attention to what they can do.</p></div><svg id="heroFace" viewBox="0 0 32 32" aria-label="Ezzy"></svg></div>
+<section id="color"><div class="row"><h2>Color</h2><p>Select a swatch to copy its CSS variable.</p></div><div class="palette"></div></section>
+<section id="type"><h2>Typography</h2><div class="columns"><div class="examples">
+<div><div class="empty-headline" style="margin:0">What’s on your mind?</div><small>Welcome · Geist Medium · 40–60px</small></div>
+<div><div class="ez-heading">My Career</div><small>Page heading · Geist Medium · 32–46px</small></div></div>
+<div class="ez-card"><div class="ez-label">Up next</div><h2>Tell your story.</h2><p>Think back to your first month on the team. What got easier because of something you changed?</p><small>Card heading · 22px / 500<br>Body · 15–16px / 400<br>Label · 13px / 500</small></div></div></section>
+<section id="controls"><h2>Actions and cards</h2><div class="columns">
+<div class="ez-card"><h2>Action hierarchy</h2><p>Use one dark primary action. Keep alternatives quiet.</p><div class="ez-actions"><button class="ez-button primary">Primary</button><button class="ez-button">Secondary</button><button class="ez-button" disabled>Disabled</button></div>
+<button class="ez-link" data-copy=".ez-actions">Copy action row</button></div>
+<div><article class="ez-card up-next"><div class="ez-label">Up next</div><h2>Practice for your interview.</h2><p>Use a project you know well to show how you make decisions.</p><div class="ez-actions"><button class="ez-button primary">Practice in Chat</button><button class="ez-button">View role</button></div></article>
+<button class="ez-link" data-copy="article">Copy card</button></div></div></section>
+<section id="chat"><h2>The composer</h2><p>Type to see the active send state. The microphone previews listening without recording. This example sends no data.</p>
+<div class="preview"><div class="input-area"><div id="sample" class="input-inner">
+<textarea id="input" rows="2" placeholder="Tell me what’s happening in your career…" aria-label="Try the composer"></textarea>
+<button id="attachResume">＋ Attach resume</button><span id="voiceState"></span>
+<button class="mic-btn" aria-label="Preview microphone" aria-pressed="false"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6"/></svg></button>
+<button class="send-btn" disabled aria-label="Preview send">↑</button></div></div></div>
+<p>Use the existing input in both placements. The welcome screen centers it below the question. The thread keeps it at the bottom.</p></section>
+<section id="expression"><h2>Ezzy’s expressions</h2><p>Choose a face to copy its paint call. The same drawing powers the live app.</p><div class="faces"></div></section></main>
+<footer>Ezzy. &nbsp; <a href="../EZZY_DESIGN_SYSTEM.md">Read the implementation guide ↗</a></footer>
+<div role="status" id="notice"></div>
+<script src="../js/face.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+let timer;
+function notice(text){$('#notice').textContent=text;clearTimeout(timer);timer=setTimeout(()=>$('#notice').textContent='',2200)}
+async function copy(value){try{await navigator.clipboard.writeText(value);notice('Copied')}catch{prompt('Copy this value',value)}}
+const css=getComputedStyle(document.documentElement);
+for(const name of ['paper','white','surface','line','muted','ink','coral','blush','link','action-hover']){
+ const value=css.getPropertyValue('--'+name).trim();
+ const b=document.createElement('button');
+ b.innerHTML='<i style="background:'+value+'"></i>--'+name+'<span>'+value.toUpperCase()+'</span>';
+ b.onclick=()=>copy('var(--'+name+')');
+ $('.palette').append(b);
+}
+EzzyArt.paint($('#heroFace'),'encouraging');
+for(const name of EzzyArt.names){
+ const b=document.createElement('button');
+ b.innerHTML='<svg viewBox="0 0 32 32" aria-hidden="true"></svg><span>'+name+'</span>';
+ EzzyArt.paint(b.firstElementChild,name);
+ b.onclick=()=>{EzzyArt.paint($('#heroFace'),name);copy("EzzyArt.paint(svg, '"+name+"')")};
+ $('.faces').append(b);
+}
+document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copy($(b.dataset.copy).outerHTML));
+document.querySelectorAll('.ez-button').forEach(b=>b.onclick=()=>notice('Preview · '+b.textContent));
+$('#input').oninput=()=>$('.send-btn').disabled=!$('#input').value.trim();
+$('.send-btn').onclick=()=>{$('#input').value='';$('#input').oninput();notice('Preview only · Nothing sent')};
+$('#attachResume').onclick=()=>notice('Preview only · PDF and TXT');
+$('.mic-btn').onclick=e=>{
+ const b=e.currentTarget,on=b.classList.toggle('listening');
+ b.setAttribute('aria-pressed',String(on));
+ $('#voiceState').textContent=on?'Listening…':'';
+};
+</script></body></html>

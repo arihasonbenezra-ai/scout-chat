@@ -49,12 +49,14 @@ var pendingModeSwitch=null;
 var msgEl=document.getElementById('messages');
 var inputEl=document.getElementById('input');
 var sendBtn=document.getElementById('sendBtn');
+// Async work from a closed thread must never update a new chat or account.
+var chatEpoch=0;
 var isSending=false;
-function updateSendBtnState(){ sendBtn.disabled = isSending || !inputEl.value.trim(); }
+function updateSendBtnState(){ if(window.EzzyChat)return EzzyChat.sync(); sendBtn.disabled = isSending || !inputEl.value.trim(); }
 inputEl.addEventListener('input', updateSendBtnState);
 
-// --- Voice input (Practice only) -------------------------------------------
-// Browser speech recognition, no audio leaves the device. Fillers (um, uh,
+// --- Voice input -------------------------------------------
+// Browser speech recognition uses the browser’s speech service. Fillers (um, uh,
 // you know) are stripped from the text so the answer reads cleanly, and the
 // count of what was stripped goes to the server with the answer so the
 // feedback can cite a real number. Run-on sentences are left alone: the
@@ -75,13 +77,13 @@ function shapeChunk(text){
   if(!/[.!?]$/.test(t)) t += '.';
   return t;
 }
-function voiceSupported(){ return !!SpeechRec && (location.protocol === 'https:' || location.hostname === 'localhost'); }
+function voiceSupported(){ return !!SpeechRec && (location.protocol === 'https:' || window.isSecureContext); }
 // Interviewer-voice state, declared before anything at load reads it.
 var SPEAK = { on: (function(){ try{ return localStorage.getItem('ezzyMockVoice') === '1'; }catch(e){ return false; } })(), spoken: 0, queue: [], playing: false, audio: null, gen: 0, warned: false };
 function syncMicBtn(){
   syncSpeakBtn();
   if(!micBtn) return;
-  var show = voiceSupported() && MODE === 'trainer';
+  var show = voiceSupported() && !inputEl.disabled;
   micBtn.classList.toggle('on', show);
   micBtn.disabled = inputEl.disabled;
   if(!show && VOICE.listening) voiceStop();
@@ -97,16 +99,19 @@ function voiceRender(interim){
   VOICE_META = { fillers: fillers, words: words };
 }
 function voiceStart(){
-  if(!voiceSupported() || VOICE.listening) return;
+  if(!voiceSupported() || VOICE.listening || inputEl.disabled) return;
+  VOICE.placeholder=inputEl.placeholder;
+  document.getElementById('voiceState').textContent='Listening…';
   var rec = new SpeechRec();
   rec.continuous = true;
   rec.interimResults = true;
   rec.lang = navigator.language || 'en-US';
   VOICE.rec = rec; VOICE.listening = true; VOICE.restarts = 0;
   VOICE.base = inputEl.value.trim(); VOICE.finals = [];
-  micBtn.classList.add('listening'); micBtn.setAttribute('aria-pressed','true'); micBtn.title = 'Stop listening';
+  micBtn.classList.add('listening'); micBtn.setAttribute('aria-pressed','true'); micBtn.title = 'Stop listening'; micBtn.setAttribute('aria-label',micBtn.title);
   inputEl.placeholder = 'Listening... tap the mic again when you\'re done.';
   rec.onresult = function(e){
+    if(rec!==VOICE.rec)return;
     var interim = '';
     for(var i = e.resultIndex; i < e.results.length; i++){
       var raw = e.results[i][0].transcript.trim();
@@ -119,11 +124,12 @@ function voiceStart(){
     voiceRender(interim);
   };
   rec.onerror = function(e){
+    if(rec!==VOICE.rec)return;
     if(e.error === 'not-allowed' || e.error === 'service-not-allowed'){
       voiceStop();
-      addMsg('bot','I can\'t reach your microphone. Allow it for this site in your browser and try the mic again, or just type.');
+      showSimpleToast('Allow microphone access in your browser, or type your message.');
     } else if(e.error === 'no-speech'){ /* onend restarts */ }
-    else if(e.error !== 'aborted'){ console.warn('speech error', e.error); }
+    else if(e.error !== 'aborted'){ voiceStop(); showSimpleToast('Voice input is unavailable. Try again or type your message.'); }
   };
   rec.onend = function(){
     // Chrome ends a continuous session on its own after a pause or ~60s;
@@ -140,11 +146,13 @@ function voiceStop(){
   var rec = VOICE.rec;
   VOICE.listening = false; VOICE.rec = null;
   if(rec){ rec.onend = null; try{ rec.stop(); }catch(err){} }
-  if(micBtn){ micBtn.classList.remove('listening'); micBtn.setAttribute('aria-pressed','false'); micBtn.title = 'Speak your answer'; }
-  if(MODE === 'trainer') inputEl.placeholder = 'Type your answer...';
-  voiceRender('');
+  if(micBtn){ micBtn.classList.remove('listening'); micBtn.setAttribute('aria-pressed','false'); micBtn.title = 'Use voice input'; micBtn.setAttribute('aria-label',micBtn.title); }
+  document.getElementById('voiceState').textContent='';
+  if(rec) inputEl.placeholder=VOICE.placeholder;
+  updateSendBtnState();
   if(inputEl.value.trim()) inputEl.focus();
 }
+inputEl.addEventListener('input',function(){ if(VOICE.listening)voiceStop(); });
 function voiceToggle(){ if(VOICE.listening) voiceStop(); else voiceStart(); }
 // Clearing the box by hand drops the spoken stats with it.
 inputEl.addEventListener('input', function(){ if(!inputEl.value.trim() && !VOICE.listening) VOICE_META = null; });
@@ -184,24 +192,12 @@ function confirmOtherRole(){
   pickRole(v);
 }
 
-// Landing flow:
-//   "What can I help you with?" -> Resume Review | Interview Prep
-//   Resume Review  -> straight to the resume screen. No role step: a pasted
-//                     JD already says what the role is, and someone with no
-//                     JD just skips it there - asking for a role first was
-//                     redundant either way.
-//   Interview Prep -> "What role are you prepping for?" -> role pills ->
-//                     practice modes + company research.
-// A cold visitor learns what Ezzy actually does before being asked for
-// anything, and a resume-only visitor is one click from pasting.
+// Starters share the welcome screen with the free-text composer.
 var TOP_INTENT=null;
 var intentPills=document.getElementById('intentPills');
 var emptySub=document.getElementById('emptySub');
 var inputArea=document.querySelector('.input-area');
 
-// The chat bar is hidden while the landing screen is up - nothing there is
-// typed into, and a visible input box reads like "this is a chatbot, type
-// something" instead of "pick one of these".
 function setInputAreaVisible(visible){
   if(inputArea) inputArea.style.display = visible ? '' : 'none';
   if(typeof syncMicBtn === 'function') syncMicBtn();
@@ -211,6 +207,7 @@ setInputAreaVisible(false);
 function pickTopIntent(intent){
   if(typeof hideDashboard === 'function') hideDashboard();
   TOP_INTENT=intent;
+  if(intent==='prep') EzzyChat.pickPrep();
   if(intent==='resume'){
     startResumeReviewDirect();
     return;
@@ -228,14 +225,14 @@ function resetEmptyStateToStage1(){
   emptySub.textContent='What can I help you with?';
   intentPills.style.display='';
   rolePills.style.display='none';
-  setInputAreaVisible(false);
+  EzzyChat.welcome();
 }
 
 // Leaves the landing screen for the app proper: header pills, chat bar.
 function enterAppShell(role){
   if(typeof hideDashboard === 'function') hideDashboard();
   emptyState.style.display='none';
-  setInputAreaVisible(true);
+  EzzyChat.thread(role || 'Chat');
   if(role){
     roleLabel.textContent=role;
     roleLabel.style.display='inline';
@@ -253,7 +250,7 @@ function pickRole(role){
   defaultTargetFromRole(role);
   enterAppShell(role);
   inputEl.disabled=true;
-  inputEl.placeholder='Pick what you want to do first...';
+  setInputAreaVisible(false);
   showPrepPicker();
 }
 
@@ -265,7 +262,9 @@ function showPrepPicker(){
   convoHistory=[];
   modePillLabel.textContent='Interview Prep';
   addMsg('bot','Great. What kind of prep?');
+  var epoch=++chatEpoch;
   setTimeout(function(){
+    if(epoch!==chatEpoch)return;
     var div = document.createElement('div');
     div.className = 'choice-bubbles';
     div.id = 'choiceBubbles';
@@ -307,7 +306,9 @@ function pickPracticeType(modeId, modeTitle){
 }
 
 async function startMode(modeId,modeTitle){
-  if(window._isRestoring) return;
+  if(window._isRestoring || isSending) return;
+  var epoch=++chatEpoch;
+  EzzyChat.starting(modeTitle+(ROLE?' · '+ROLE:''));
   setInputAreaVisible(true);
   if(window.resetConversationTracking) window.resetConversationTracking();
   TRAINER_MODE=modeId;
@@ -317,27 +318,32 @@ async function startMode(modeId,modeTitle){
   msgEl.innerHTML='';
   convoHistory=[];
   
+  isSending=true; updateSendBtnState();
   // Try to restore saved conversation BEFORE firing kickoff
   var restored = false;
   try {
     restored = await loadConversationForMode(modeId);
+    if(epoch!==chatEpoch)return;
     if(restored){
-      window.MODE = (modeId === 'resume') ? 'resume' : 'trainer';
+      window.MODE = (modeId === 'resume' || modeId==='research') ? modeId : 'trainer';
     }
   } catch(e){ console.error('Restore error:', e); }
   
+  if(epoch!==chatEpoch)return;
+  isSending=false; updateSendBtnState();
   if(restored){ syncMicBtn(); return; }
   
   if(modeId==='resume'){
     MODE='resume';
     RESUME_STAGE='awaiting_resume';
-    RESUME_TEXT='';JD_TEXT='';
+    RESUME_TEXT='';JD_TEXT='';updateSendBtnState();
     addMsg('bot','Paste your resume below. Plain text is fine, formatting will be ignored.');
     return;
   }
   if(modeId==='research'){
     MODE='research';
     window.MODE='research';
+    updateSendBtnState();
     RESEARCH_STAGE='awaiting_company';
     window.RESEARCH_STAGE='awaiting_company';
     RESEARCH_COMPANY='';
@@ -349,6 +355,7 @@ async function startMode(modeId,modeTitle){
   inputEl.disabled=false;
   inputEl.placeholder='Type your answer...';
   syncMicBtn();
+  isSending=true;updateSendBtnState();
   showTyping();
   streamBotReply([{role:'user',content:'Start the session now.'}],function(reply){
     window._avoidQuestion = '';
@@ -379,6 +386,7 @@ document.addEventListener('click',function(e){
 });
 
 function requestModeSwitch(modeId,modeTitle){
+  if(isSending)return;
   closeModePopover();
   if(modeId==='decide') window._decideOpportunityId = null; // from the menu: no posting, just the person
   if(modeId==='practice' || modeId==='star' || modeId==='mock'){ window._practiceFocus = null; window._practiceOpportunityId = null; }
@@ -559,7 +567,11 @@ function currentModeKey(){
   return TRAINER_MODE;
 }
 
-function handleSend(){handleSendText(inputEl.value);}
+function handleSend(){
+  if(inputEl.disabled||isSending||sendBtn.disabled)return;
+  if(!MODE||MODE==='chat'||EzzyChat.hasFile())return EzzyChat.send(inputEl.value);
+  handleSendText(inputEl.value);
+}
 
 // Mirrors companyNameProblem in api/chat.js (the server refuses too).
 var COMPANY_ASK='I need a company name to build the brief. Which company are you interviewing with? Just the name, like "Stripe" or "Mayo Clinic".';
@@ -634,14 +646,16 @@ function handleSendText(text){
     addMsg('user',text);
     if(RESUME_STAGE==='awaiting_resume'){
       RESUME_TEXT=text;
-      RESUME_STAGE='awaiting_jd';
+      RESUME_STAGE='awaiting_jd';updateSendBtnState();
+      var epoch=chatEpoch;
       // Came here from an opportunity: the posting is already in hand.
       if(PENDING_JD){
         var pj = PENDING_JD; PENDING_JD = null;
-        setTimeout(function(){ handleSendText(pj); }, 200);
+        setTimeout(function(){ if(epoch===chatEpoch&&RESUME_STAGE==='awaiting_jd')handleSendText(pj); }, 200);
         return;
       }
       setTimeout(function(){
+        if(epoch!==chatEpoch||RESUME_STAGE!=='awaiting_jd')return;
         addMsg('bot','Got it. Now paste the job description you\'re targeting.');
         appendSkipJDButton();
       },200);
@@ -695,6 +709,7 @@ function handleSendText(text){
       convoHistory.push({role:'assistant',content:reply});
       var saved = saveMessage('assistant', reply);
       recordReadinessScore(reply);
+      if(isCareerPlan() && ['practice','mock'].includes(TRAINER_MODE)) EzzyChat.offerSave(text);
       refreshStartOverRow();
       if(isPrepSetComplete(reply)){
         Promise.resolve(saved).then(archiveCompletedPrepSession);
@@ -826,9 +841,12 @@ function showUpgradeGateMessage(errorCode, detail){
 }
 
 async function callClaudeWithSearch(messages,cb){
+  var epoch=chatEpoch;
+  isSending=true;updateSendBtnState();
   try{
     var headers={'Content-Type':'application/json'};
     var token=await getAuthTokenIfSignedIn();
+    if(epoch!==chatEpoch)return;
     if(token) headers['Authorization']='Bearer '+token;
     var res=await fetch(PROXY_URL,{method:'POST',headers:headers,body:JSON.stringify({
       mode:'research',
@@ -836,12 +854,15 @@ async function callClaudeWithSearch(messages,cb){
       company:window.RESEARCH_COMPANY||RESEARCH_COMPANY,
       messages:messages
     })});
+    if(epoch!==chatEpoch)return;
     if(res.status===400){
       var badBody=await res.json().catch(function(){return {};});
+      if(epoch!==chatEpoch)return;
       if(badBody.error==='company_required'){ researchAskAgain(); return; }
     }
     if(res.status===403){
       var gateBody=await res.json().catch(function(){return {};});
+      if(epoch!==chatEpoch)return;
       hideTyping();
       if(RESEARCH_STAGE==='generating_brief'){ RESEARCH_STAGE='awaiting_company'; window.RESEARCH_STAGE='awaiting_company'; }
       showUpgradeGateMessage(gateBody.error, gateBody);
@@ -849,6 +870,7 @@ async function callClaudeWithSearch(messages,cb){
     }
     if(res.status===429){
       var searchLimitBody=await res.json().catch(function(){return {};});
+      if(epoch!==chatEpoch)return;
       hideTyping();
       if(RESEARCH_STAGE==='generating_brief'){ RESEARCH_STAGE='awaiting_company'; window.RESEARCH_STAGE='awaiting_company'; }
       if(searchLimitBody.error==='anon_global_limit_reached') showAnonGlobalLimitMessage();
@@ -857,12 +879,14 @@ async function callClaudeWithSearch(messages,cb){
     }
     if(!res.ok){cb('Sorry, I could not generate a brief. Please try again.', false);return;}
     var data=await res.json();
+    if(epoch!==chatEpoch)return;
     if(!data.content){cb('Sorry, I could not generate a brief. Please try again.', false);return;}
     var textBlocks=data.content.filter(function(b){return b.type==='text';});
     var text=textBlocks.map(function(b){return b.text;}).join('\n\n');
     if(!text){cb('Sorry, I could not generate a brief. Please try again.', false);return;}
     cb(text, true);
-  }catch(e){cb('Sorry, something went wrong. Please try again.', false);}
+  }catch(e){if(epoch===chatEpoch)cb('Sorry, something went wrong. Please try again.', false);}
+  finally{if(epoch===chatEpoch){isSending=false;updateSendBtnState();}}
 }
 
 // Set when a call gets stopped by the signup-required gate, so signing up
@@ -991,9 +1015,11 @@ async function saveLearned(btn, field){
 }
 
 async function callClaudeStream(messages,onChunk,onDone){
+  var epoch=chatEpoch;
   try{
     var headers={'Content-Type':'application/json'};
     var token=await getAuthTokenIfSignedIn();
+    if(epoch!==chatEpoch)return;
     if(token) headers['Authorization']='Bearer '+token;
     var res=await fetch(PROXY_URL,{method:'POST',headers:headers,body:JSON.stringify({
       mode:currentModeKey(),
@@ -1006,20 +1032,24 @@ async function callClaudeStream(messages,onChunk,onDone){
       voice: window._pendingVoice || null,
       stream:true
     })});
+    if(epoch!==chatEpoch)return;
     window._pendingVoice = null;
     if(res.status===401){
+      if(currentModeKey()==='chat'){addMsg('bot','Please sign in again to keep chatting.');showAuthModal('signin');onDone();return;}
       showSignupRequiredMessage();
       if(onDone)onDone(true);
       return;
     }
     if(res.status===403){
       var gateBody=await res.json().catch(function(){return {};});
+      if(epoch!==chatEpoch)return;
       showUpgradeGateMessage(gateBody.error, gateBody);
       if(onDone)onDone();
       return;
     }
     if(res.status===429){
       var limitBody=await res.json().catch(function(){return {};});
+      if(epoch!==chatEpoch)return;
       if(limitBody.error==='free_prep_limit_reached') showUpgradeGateMessage(limitBody.error, limitBody);
       else if(limitBody.error==='anon_global_limit_reached') showAnonGlobalLimitMessage();
       else showAnonLimitMessage();
@@ -1028,6 +1058,7 @@ async function callClaudeStream(messages,onChunk,onDone){
     }
     if(!res.ok){
       var errBody=await res.json().catch(function(){return {};});
+      if(epoch!==chatEpoch)return;
       hideTyping();
       addMsg('bot',streamErrorMessage(errBody));
       if(onDone)onDone();
@@ -1038,6 +1069,7 @@ async function callClaudeStream(messages,onChunk,onDone){
     var fullText='';var buffer='';var streamError=null;
     while(true){
       var chunk=await reader.read();
+      if(epoch!==chatEpoch){await reader.cancel();return;}
       if(chunk.done)break;
       buffer+=decoder.decode(chunk.value,{stream:true});
       var lines=buffer.split('\n');
@@ -1068,6 +1100,7 @@ async function callClaudeStream(messages,onChunk,onDone){
     }
     if(onDone)onDone();
   }catch(e){
+    if(epoch!==chatEpoch)return;
     hideTyping();
     addMsg('bot','Sorry, something went wrong. Please try again.');
     if(onDone)onDone();
@@ -1328,6 +1361,7 @@ async function startNewResumeReview(){
   convoHistory=[]; window.convoHistory=[];
   resumeDropDismissed=false;
   msgEl.innerHTML='';
+  updateSendBtnState();
   addMsg('bot','Paste your new resume below. Plain text is fine, formatting will be ignored.');
   inputEl.disabled=false;
   inputEl.placeholder='Type your answer...';
@@ -1480,7 +1514,7 @@ var resumeDropDismissed = false;
 function updateDropZoneVisibility(){
   var dz=document.getElementById('dropZone');
   if(!dz)return;
-  var shouldShow = (MODE==='resume' && RESUME_STAGE==='awaiting_resume' && !resumeDropDismissed);
+  var shouldShow = (!window.DASH_ON && MODE==='resume' && RESUME_STAGE==='awaiting_resume' && !resumeDropDismissed);
   if(shouldShow){ dz.classList.add('active'); }
   else { dz.classList.remove('active'); }
 }
@@ -1505,9 +1539,8 @@ function leaveResumeDrop(){
   resumeDropDismissed = true;
   var dz=document.getElementById('dropZone');
   if(dz) dz.classList.remove('active');
-  var signedIn = document.getElementById('authUserMenu') && document.getElementById('authUserMenu').style.display !== 'none';
-  if(signedIn && typeof goToDashboard === 'function') goToDashboard();
-  else clearChatState();
+  clearChatState();
+  if(DASH_OWNER) goToDashboard();
 }
 document.addEventListener('keydown', function(e){
   if(e.key !== 'Escape') return;
