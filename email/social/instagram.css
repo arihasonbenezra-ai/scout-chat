@@ -57,3 +57,11 @@ dialog .igbar{justify-content:space-between;margin-bottom:0}
 .hook-idea{min-height:0;margin-top:14px;padding:16px;border:1px solid #e9e6e2;border-radius:10px;background:white}
 .hook-idea h3{font-size:18px;line-height:1.3;letter-spacing:-.03em;white-space:pre-wrap}
 .hook-idea p{margin:8px 0 12px;font-size:14px}
+.reddit-editor{max-width:none;margin-top:20px;align-items:start}
+.reddit-editor section{min-width:0}
+.reddit-option{border:1px solid #e9e6e2;border-radius:12px;padding:18px;margin:16px 0;background:#fff}
+.reddit-option h3{margin:0;font-size:20px;line-height:1.3;letter-spacing:-.03em}
+.reddit-option p,#redditNotes{white-space:pre-wrap;overflow-wrap:anywhere}
+.reddit-option p{font-size:15px;line-height:1.5}
+#redditStatus:not(:empty){padding:12px;background:#faf3f0;border-radius:10px}
+#redditTitleCount{font-size:12px;margin-top:-8px}

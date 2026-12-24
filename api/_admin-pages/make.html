@@ -9,7 +9,7 @@
   <base target="_top">
   <title>Post editor · Ezzy</title>
   <link rel="stylesheet" href="studio.css?v=9c624a25">
-  <link rel="stylesheet" href="instagram.css?v=4142dd77">
+  <link rel="stylesheet" href="instagram.css?v=3c780879">
 </head>
 <body>
   <header><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"></svg>Ezzy.</a>
@@ -17,6 +17,7 @@
   <nav aria-label="Social Studio">
     <button data-panel="create" aria-pressed="true">Create</button>
     <button data-panel="video">Video</button>
+    <button data-panel="reddit">Reddit</button>
     <button data-panel="scheduled">Scheduled Content</button>
     <button data-panel="library">Library</button>
     <button data-panel="insights">Insights</button>
@@ -117,6 +118,34 @@
       </section>
     </div>
   </section>
+  <section id="reddit" class="panel" hidden>
+    <h1>Write for Reddit</h1>
+    <p>Draft for the Meet Ezzy business account. Copy the finished post into Reddit when you’re ready.</p>
+    <div class="editor reddit-editor">
+      <section>
+        <label>Post style<select id="redditMode"><option value="discussion">Start a discussion</option><option value="practical">Share practical advice</option><option value="product">Product update or feedback</option></select></label>
+        <label>Community<input id="redditCommunity" maxlength="100" placeholder="r/yourcommunity (optional)"></label>
+        <label>Community rules<textarea id="redditRules" rows="4" maxlength="5000" placeholder="Paste relevant rules, including rules about business posts and links."></textarea></label>
+        <label>Topic, angle and facts<textarea id="redditBrief" rows="6" maxlength="2400" placeholder="A resume says ‘helped with onboarding.’ Discuss how to show what someone actually owned. Include an illustrative rewrite and ask what detail people find hardest to explain."></textarea></label>
+        <button id="redditGenerate" class="button">Draft three options</button>
+        <p id="redditStatus" role="status"></p>
+        <p id="redditNotes"></p>
+        <div id="redditOptions"></div>
+      </section>
+      <section>
+        <h2>Your post</h2>
+        <label>Title<input id="redditTitle" maxlength="300" placeholder="A specific hook for the conversation"></label>
+        <p id="redditTitleCount">0 / 300</p>
+        <label>Post body<textarea id="redditBody" rows="16" maxlength="10000" placeholder="Your post in Reddit Markdown"></textarea></label>
+        <div class="igbar"><button id="redditCopyTitle">Copy title</button><button id="redditCopyBody">Copy body</button><button id="redditCopyAll">Copy full post</button></div>
+        <label id="redditCopyFallback" hidden>Text to copy<textarea id="redditClipboardText" rows="6" readonly></textarea></label>
+        <div class="igbar"><button id="redditSave">Save Reddit draft</button><button id="redditNew">New post</button></div>
+        <label>Saved in this browser<select id="redditSaved"><option value="">Choose a saved draft</option></select></label>
+        <button id="redditDelete" hidden>Delete selected draft</button>
+        <p>Generated drafts disclose your connection to Ezzy. Review the community rules and choose any required flair in Reddit.</p>
+      </section>
+    </div>
+  </section>
   <section id="scheduled" class="panel" hidden>
     <div class="igbar"><h2>Scheduled Content</h2><button id="refreshSchedule">Refresh queue</button></div>
     <p>Posts publish automatically from the saved artwork and caption. We check the queue every minute. Instagram processing and other queued posts can add a delay.</p>
@@ -167,6 +196,7 @@
   <script src="draw.js?v=ca2ce49f"></script>
   <script src="editor.js?v=960cb6ce"></script>
   <script src="instagram.js?v=c6d1c735"></script>
+  <script src="reddit.js?v=816e10c2"></script>
   <script type="module" src="video-editor.js?v=ad91abea"></script>
 </body>
 </html>

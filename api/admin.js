@@ -6,6 +6,7 @@ import grant, { sessionExpiry } from './_admin-grant.js';
 
 import instagram from './_instagram.js';
 import socialHooks from './_social-hooks.js';
+import redditCopy from './_reddit-copy.js';
 import videoVoice from './_video-voice.js';
 import draftEmail from './_draft-email.js';
 
@@ -33,6 +34,7 @@ export default async function handler(req, res) {
   if (action === 'grant') return grant(req, res);
   const expiresAt = sessionExpiry(req.headers?.['x-admin-session']);
   if (!expiresAt) return res.status(401).json({ error: 'Unauthorized' });
+  if (action === 'redditDraft') return redditCopy(req.body,res);
   if (action === 'instagram' && req.body.op==='creativeHooks') return socialHooks(req.body,res);
   if (action === 'instagram' && ['videoVoices','videoVoiceover'].includes(req.body.op)) return videoVoice(req.body,res);
   if (action === 'instagram' && !['cron','scheduleCron'].includes(req.body.op)) return instagram(req.body,req.headers['x-admin-session'],res);
