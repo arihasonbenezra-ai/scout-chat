@@ -34,6 +34,9 @@ test('invite initializes both links and copies personalized HTML and a usable te
   await copy();
   const html = await clipboard.item['text/html'].text();
   assert.ok(html.includes('src="https://app.meetezzy.com/email/ezzy-coral.png"'));
+  assert.ok(html.includes('src="https://app.meetezzy.com/email/ezzy-encouraging.png"'));
+  assert.ok(html.includes('bgcolor="#faf3f0"'));
+  assert.ok(html.includes('A little about Ezzy'));
   assert.match(html, /Hi Jo &amp; &lt;Sam&gt;,/);
   assert.equal(html.split('href="https://example.com/book?a=1&amp;b=2"').length, 3);
   assert.ok((await clipboard.item['text/plain'].text()).includes(bl.value));
