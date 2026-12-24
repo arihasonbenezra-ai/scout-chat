@@ -70,7 +70,7 @@ test('Video Studio renders real H.264 MP4s, preserves uploaded speech, and saves
       const w=document.querySelector('iframe').contentWindow,d=w.document,v=w.EzzyVideo;
       await d.fonts.ready;
       d.querySelector('[data-panel="video"]').click();
-      if(d.getElementById('videoVoice').value!=='')throw Error('A voice was chosen without user input');
+      if(d.getElementById('videoVoice').value!=='ut2XM2wJyIZLTtW6lFzZ')throw Error('Eliza is not the default voice');
       for(const template of v.videoTemplates){
         const timing=v.timeline(template.scenes,null);
         template.scenes.forEach((scene,index)=>v.drawVideoFrame(d.getElementById('videoCanvas'),template.scenes,timing,timing.cues[index]+.4));

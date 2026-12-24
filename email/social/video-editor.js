@@ -131,10 +131,13 @@ $('videoAudio').onchange=async()=>{
 async function loadVoices(){
   const result=await call('videoVoices');
   if(!result.configured){$('voiceStatus').textContent='ElevenLabs is not configured. You can preview and export silently or upload narration.';return}
-  const selected=$('videoVoice').value;
+  const selected=$('videoVoice').value,selectedLabel=$('videoVoice').selectedOptions[0]?.textContent;
   $('videoVoice').replaceChildren(new Option('Choose a voice when you’re ready',''));
   for(const item of result.voices)$('videoVoice').add(new Option(item.name,item.id));
-  if(result.voices.some(v=>v.id===selected))$('videoVoice').value=selected;
+  if(selected){
+    if(!result.voices.some(v=>v.id===selected))$('videoVoice').add(new Option(selectedLabel || 'Saved voice selection',selected));
+    $('videoVoice').value=selected;
+  }
   $('voiceStatus').textContent=voice?'Voice list updated. Your saved narration is still loaded.':'Choose a voice, then generate narration. This uses your ElevenLabs credits.';
 }
 $('videoLoadVoices').onclick=async()=>{
