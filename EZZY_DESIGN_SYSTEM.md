@@ -60,6 +60,10 @@ The app shell tops out at 1120px and Chat at 840px. Keep 8–10px between contro
 - Keep loading, empty, denial, unavailable and error states actionable. Never imply a save or external action succeeded until confirmed.
 - Product access is enforced by the server. The visual system does not grant access. The standalone prototype uses illustrative data and is excluded from production.
 
+## Standalone gallery
+
+Use `node evals/build-design.mjs` to export the gallery. Open `index.html` in the directory printed by the command. The export includes the page, the SVG mark, the shared styles and the expression script. Keep internal documentation, account code and app data outside the gallery. Rebuild it whenever shared styles or examples change. The local guide at `http://127.0.0.1:8083/` always reads the current source files.
+
 ## Release checks
 
 Run `node --test tests/*.test.mjs`. With Playwright Core available to Node and `CHROME_PATH` pointing to Chromium or Chrome, run `node evals/chat-ui.cjs`. The browser fixture intercepts app requests and simulates voice. For screenshots set `SHOTS` to an existing directory. Check signed-out, free and Career accounts, keyboard focus, reduced motion, long role names, permission denial, sending, drafts, and navigation at 320px, 375px, 768px and desktop. Verify the live HTML and versioned asset URLs after publishing.
