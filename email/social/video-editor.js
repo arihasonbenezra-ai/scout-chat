@@ -64,8 +64,8 @@ async function attachVoice(record){
   $('videoNarration').hidden=$('videoClearVoice').hidden=$('videoDownloadNarration').hidden=false;
   $('videoDownloadNarration').href=voiceUrl;
   $('videoDownloadNarration').download=record.type?.includes('wav')?'ezzy-narration.wav':record.type?.includes('mp4')?'ezzy-narration.m4a':'ezzy-narration.mp3';
-  $('voiceStatus').textContent=voice.source==='elevenlabs' && voice.settingsVersion!=='english-ezzy-v2'?
-    'This recording predates the Ezzy pronunciation update. Listen before exporting. Generating a new take uses credits.':
+  $('voiceStatus').textContent=voice.source==='elevenlabs' && voice.settingsVersion!=='continuous-v3'?
+    'This recording uses the earlier narration settings. Listen before exporting. Generating a new take uses credits.':
     'Narration loaded. Listen and preview before exporting.';
 }
 function field(scene,key,label,max,tag='textarea'){
@@ -363,9 +363,10 @@ $('draftReel').onclick=async()=>{
       const card=node('article',''),canvas=node('canvas',''),info=node('div','');
       drawVideoFrame(canvas,next.scenes,timing,timing.cues[i],true);
       canvas.setAttribute('aria-label',[scene.label,scene.headline,scene.body].join(' '));
-      info.append(node('strong','Scene '+(i+1)+' · '+scene.seconds+'s'),node('p',scene.headline),node('p',scene.spoken));
+      info.append(node('strong','Scene '+(i+1)+' · '+scene.seconds+'s'),node('p',scene.headline),node('p',scene.body));
       card.append(canvas,info);return card;
     });
+    $('proposedScript').textContent=next.scenes.map(s=>s.spoken).join(' ');
     $('reelFrames').replaceChildren(...cards);
     $('reelProposedCaption').textContent=next.caption;
     proposal=next;
@@ -389,4 +390,59 @@ $('applyReel').onclick=()=>{
   $('reelStatus').textContent=$('videoDateLabel').hidden?
     'Edit the scenes below. Add to plan lets you pick a date and time.':'Edit the scenes and date below, then save changes in Planner.';
   message('Draft only. Review & schedule in Planner when ready.');
+};
+
+// Bars are editable cut points only. Audio generation receives the words between them.
+const scriptDialog=$('scriptDialog'),scriptBox=$('fullScript'),scriptStatus=$('scriptStatus');
+let scriptRevision=0,openedAt;
+function resetScript(){
+  scriptRevision++;
+  scriptBox.value=scenes.map(s=>s.spoken.trim()).join(' | ');
+  scriptStatus.textContent='';
+}
+function readScript(complete){
+  const lines=scriptBox.value.split('|').map(line=>line.trim().replace(/\s+/g,' '));
+  if(lines.length!==scenes.length)throw Error('Keep '+(scenes.length-1)+' cut marks (|) for '+scenes.length+' scenes.');
+  if(complete && lines.some(s=>!s))throw Error('Add words between each pair of cut marks.');
+  if(lines.some(s=>s.length>280) || (complete && lines.join(' ').length>1200))
+    throw Error('Keep each section under 281 characters and the whole script within 1,200.');
+  return lines;
+}
+$('editScript').onclick=()=>{
+  if(busy)return message('Finish exporting before editing the voiceover.');
+  playback.pauseAll();
+  openedAt=version;
+  resetScript();
+  $('cutHelp').textContent='Read this as one thought. Each | changes the picture without adding a pause. Keep '+(scenes.length-1)+' marks for '+scenes.length+' scenes.';
+  scriptDialog.showModal();
+};
+$('cancelScript').onclick=()=>scriptDialog.close();
+scriptDialog.onclose=()=>{scriptRevision++};
+scriptBox.oninput=()=>{scriptRevision++;scriptStatus.textContent=''};
+$('resetScript').onclick=resetScript;
+$('smoothScript').onclick=async()=>{
+  const revision=++scriptRevision;
+  try{
+    const lines=readScript(false);
+    const source=scenes.map(({headline,body},i)=>({headline,body,spoken:lines[i]}));
+    $('smoothScript').disabled=true;
+    scriptStatus.textContent='Rewriting as one conversation…';
+    const result=await call('reelDraft',{source});
+    if(revision!==scriptRevision || !scriptDialog.open)return;
+    scriptBox.value=result.lines.join(' | ');
+    scriptStatus.textContent='Preview ready. Edit the wording or move the marks before applying.';
+  }catch(error){if(revision===scriptRevision)scriptStatus.textContent=error.message}
+  finally{$('smoothScript').disabled=false}
+};
+$('useScript').onclick=()=>{
+  try{
+    if(busy || version!==openedAt)throw Error('The Reel changed. Reopen the voiceover editor.');
+    const lines=readScript(true);
+    if(JSON.stringify(lines)===spokenKey()){scriptDialog.close();return}
+    if(voice && !confirm('This will remove the old recording from the open edit. Save a video draft first to keep a copy. No audio will be generated. Apply script?'))return;
+    stop();
+    scenes.forEach((scene,i)=>scene.spoken=lines[i]);
+    sceneEditor();invalidate();scriptDialog.close();
+    message('Script updated. Generate narration when ready to record this version.');
+  }catch(error){scriptStatus.textContent=error.message}
 };

@@ -43,7 +43,7 @@ test('voice configuration keeps credentials server-side and validates speech inp
 test('English Hope narration explicitly fixes the language and stable delivery settings',async t=>{
   const original={...process.env};t.after(()=>process.env=original);
   process.env.ELEVENLABS_API_KEY='private-key';
-  const lines=['Hello Ezzy.','Try a question.'],text='Hello Ehz-ee.\n\nTry a question.';
+  const lines=['Hello Ezzy.','Try a question.'],text='Hello Ehz-ee. Try a question.';
   let request;
   t.mock.method(globalThis,'fetch',async(url,options)=>{
     request={url,body:JSON.parse(options.body)};
@@ -61,7 +61,7 @@ test('English Hope narration explicitly fixes the language and stable delivery s
   assert.equal(request.body.language_code,'en');
   assert.equal(request.body.voice_settings.stability,1);
   assert.equal(request.body.model_id,'eleven_v3');
-  assert.equal(res.data.settingsVersion,'english-ezzy-v2');
+  assert.equal(res.data.settingsVersion,'continuous-v3');
 });
 
 test('spoken brand and domain variants leave unrelated words alone',()=>{
@@ -75,9 +75,9 @@ test('spoken brand and domain variants leave unrelated words alone',()=>{
 test('a manually added fourth scene uses the same phonetic text for speech and alignment',async t=>{
   const original={...process.env};t.after(()=>process.env=original);
   process.env.ELEVENLABS_API_KEY='test';
-  const lines=['Try Ezzy.','Start with a bullet.','Show the result.','You can get guidance on meetezzy.com.'];
-  const expected=['Try Ehz-ee.',lines[1],lines[2],'You can get guidance on meet Ehz-ee dot com.'];
-  const text=expected.join('\n\n');
+  const lines=['Try Ezzy','when you want','to explain your work.','You can get guidance on meetezzy.com.'];
+  const expected=['Try Ehz-ee',lines[1],lines[2],'You can get guidance on meet Ehz-ee dot com.'];
+  const text=expected.join(' ');
   let sent;
   t.mock.method(globalThis,'fetch',async(url,options)=>{
     sent=JSON.parse(options.body).text;

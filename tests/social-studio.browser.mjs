@@ -16,6 +16,7 @@ window.fetch=async(url,options)=>{
   if(url==='/test-upload' && options.method==='PUT')return new Response('');
   const body=JSON.parse(options.body);window.lastRequest=body;
   if(body.op==='reelDraft'){
+    if(body.source)return Response.json({lines:['If you ran','the project,','you can show','what changed.']});
     if(body.brief==='error')return Response.json({error:'Draft failed'},{status:502});
     return Response.json({scenes:['A different title','Check one duty','Ask Ezzy about coverage'].map(headline=>({
       headline,body:'Compare the work.',label:'Job fit',expression:'thinking',layout:'portrait',color:'blush',seconds:6,spoken:'Would you apply for this job?'
@@ -240,6 +241,17 @@ setTimeout(async()=>{
     await el('draftReel').onclick();el('applyReel').click();
     if(el('videoCaption').value!=='Consider a scheduling role.' || document.querySelectorAll('#videoScenes details[open]').length!==3 ||
        el('videoDateLabel').hidden || el('videoContext').hidden)throw Error('Draft lost planning context');
+    el('videoAdd').click();
+    const beforeScript=window.EzzyVideo.snapshotReel();
+    el('editScript').click();
+    await el('smoothScript').onclick();
+    if(!el('fullScript').value.includes('project, | you') || JSON.stringify(window.EzzyVideo.snapshotReel())!==JSON.stringify(beforeScript))
+      throw Error('Rewrite preview changed the current Reel');
+    el('useScript').click();
+    const afterScript=window.EzzyVideo.snapshotReel();
+    if(afterScript.scenes.map(s=>s.spoken).join(' ')!=='If you ran the project, you can show what changed.')throw Error('Voiceover did not apply');
+    afterScript.scenes.forEach((s,i)=>s.spoken=beforeScript.scenes[i].spoken);
+    if(JSON.stringify(afterScript)!==JSON.stringify(beforeScript))throw Error('Script changed other Reel content');
     el('videoDate').value=el('videoDate').value.slice(0,11)+'14:35';
     const firstHeadline=el('videoScenes').querySelector('textarea');
     firstHeadline.value='Edited first scene';firstHeadline.dispatchEvent(new Event('input'));

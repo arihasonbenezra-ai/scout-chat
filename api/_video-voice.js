@@ -40,11 +40,12 @@ export default async function videoVoice(body,res) {
     const {lines,voiceId}=body;
     if(!Array.isArray(lines) || lines.length<2 || lines.length>8 ||
       !lines.every(s=>typeof s==='string' && s.trim() && s.length<=280) ||
-      lines.join('\n\n').length>1200 || !/^[a-zA-Z0-9_-]{10,80}$/.test(voiceId || '')){
+      lines.join(' ').length>1200 || !/^[a-zA-Z0-9_-]{10,80}$/.test(voiceId || '')){
       return res.status(400).json({error:'Use two to eight scenes, under 1,200 spoken characters, and select a voice.'});
     }
-    const spoken=lines.map(narrationLine);
-    const text=spoken.join('\n\n');
+    const spoken=lines.map(line=>narrationLine(line).replace(/\s+/g,' '));
+    // Scene boundaries are timing cues, not paragraph breaks.
+    const text=spoken.join(' ');
     if(text.length>1200)return res.status(400).json({error:'Shorten the narration to 1,200 characters including the spoken website address.'});
     const response=await fetch(base+'/v1/text-to-speech/'+voiceId+'/with-timestamps?output_format=mp3_44100_128',{
       method:'POST',headers:{'xi-api-key':key,'Content-Type':'application/json'},signal:AbortSignal.timeout(45000),
@@ -60,7 +61,7 @@ export default async function videoVoice(body,res) {
     const data=await response.json();
     const timing=sceneTiming(spoken,data.alignment || data.normalized_alignment);
     if(typeof data.audio_base64!=='string' || data.audio_base64.length>1800000) throw Error('The generated audio was too large. Shorten the script.');
-    return res.status(200).json({audio:data.audio_base64,settingsVersion:'english-ezzy-v2',voiceId,...timing});
+    return res.status(200).json({audio:data.audio_base64,settingsVersion:'continuous-v3',voiceId,...timing});
   }catch(error){
     return res.status(502).json({error:/^ElevenLabs|^The narration|^Keep the narration|^The generated/.test(error.message)?error.message:'Voice generation timed out. Check ElevenLabs history before generating again.'});
   }

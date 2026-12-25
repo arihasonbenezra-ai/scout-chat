@@ -166,6 +166,7 @@
           <p>Uses Claude API credits. Only this prompt is sent. Includes a caption and spoken script. Audio is optional.</p>
           <p id="reelStatus" role="status"></p>
           <div id="reelProposal" hidden>
+            <strong>Voiceover</strong><p id="proposedScript"></p>
             <div id="reelFrames"></div>
             <p id="reelProposedCaption"></p>
             <div class="igbar"><button id="applyReel">Use these scenes</button><button id="discardReel">Discard preview</button></div>
@@ -177,6 +178,17 @@
 
         <label>Starting point<select id="videoTemplate"></select></label>
         <div class="igbar"><button id="videoSave">Save video draft</button><button id="videoDelete" hidden>Delete draft</button></div>
+        <button id="editScript">Edit full voiceover</button>
+        <dialog id="scriptDialog" aria-labelledby="scriptTitle">
+          <h2 id="scriptTitle">Full voiceover</h2>
+          <p id="cutHelp"></p>
+          <label>Spoken script<textarea id="fullScript" rows="8" aria-describedby="cutHelp"></textarea></label>
+          <button id="smoothScript">Smooth transitions with AI · uses credits</button>
+          <p>Optional. Sends the scene text and script to Claude for a rewrite. You can also edit by hand.</p>
+          <button id="resetScript">Restore current script</button>
+          <p id="scriptStatus" role="status"></p>
+          <div class="igbar"><button id="cancelScript">Cancel</button><button id="useScript" class="button">Use script</button></div>
+        </dialog>
         <div id="videoScenes"></div>
         <button id="videoAdd">+ Add scene</button>
         <h3>Narration</h3>
@@ -284,6 +296,6 @@
   <script src="planner.js?v=reel2"></script>
   <script src="instagram.js?v=planner1"></script>
   <script src="reddit.js?v=816e10c2"></script>
-  <script type="module" src="video-editor.js?v=voice2"></script>
+  <script type="module" src="video-editor.js?v=flow3"></script>
 </body>
 </html>
