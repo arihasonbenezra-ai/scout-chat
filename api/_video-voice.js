@@ -1,4 +1,12 @@
 const base='https://api.elevenlabs.io';
+// Only the narration and its timing use phonetic spelling. Keep the editor copy intact.
+export function narrationLine(line){
+  return line.trim()
+    .replace(/\b(?:https?:\/\/)?(?:www\.)?meet\s*(?:ezzy|easy)\s*(?:\.|\bdot\b)\s*com\b\/?/gi,'meet Ehz-ee dot com')
+    .replace(/\bmeetezzy\b/gi,'meet Ehz-ee')
+    .replace(/\bezzy\b/gi,'Ehz-ee');
+}
+
 export function sceneTiming(lines,alignment) {
   const chars=alignment?.characters?.join('');
   const starts=alignment?.character_start_times_seconds,ends=alignment?.character_end_times_seconds;
@@ -35,10 +43,12 @@ export default async function videoVoice(body,res) {
       lines.join('\n\n').length>1200 || !/^[a-zA-Z0-9_-]{10,80}$/.test(voiceId || '')){
       return res.status(400).json({error:'Use two to eight scenes, under 1,200 spoken characters, and select a voice.'});
     }
-    const trimmed=lines.map(line=>line.trim());
+    const spoken=lines.map(narrationLine);
+    const text=spoken.join('\n\n');
+    if(text.length>1200)return res.status(400).json({error:'Shorten the narration to 1,200 characters including the spoken website address.'});
     const response=await fetch(base+'/v1/text-to-speech/'+voiceId+'/with-timestamps?output_format=mp3_44100_128',{
       method:'POST',headers:{'xi-api-key':key,'Content-Type':'application/json'},signal:AbortSignal.timeout(45000),
-      body:JSON.stringify({text:trimmed.join('\n\n'),model_id:'eleven_v3',language_code:'en',
+      body:JSON.stringify({text,model_id:'eleven_v3',language_code:'en',
         voice_settings:{stability:1,similarity_boost:0.8,use_speaker_boost:true}})
     });
     if(!response.ok){
@@ -48,9 +58,9 @@ export default async function videoVoice(body,res) {
           'ElevenLabs rejected the key. Update it and try again.':'ElevenLabs could not generate narration. Check voice access and available credits.'});
     }
     const data=await response.json();
-    const timing=sceneTiming(trimmed,data.alignment || data.normalized_alignment);
+    const timing=sceneTiming(spoken,data.alignment || data.normalized_alignment);
     if(typeof data.audio_base64!=='string' || data.audio_base64.length>1800000) throw Error('The generated audio was too large. Shorten the script.');
-    return res.status(200).json({audio:data.audio_base64,settingsVersion:'english-stable-v1',voiceId,...timing});
+    return res.status(200).json({audio:data.audio_base64,settingsVersion:'english-ezzy-v2',voiceId,...timing});
   }catch(error){
     return res.status(502).json({error:/^ElevenLabs|^The narration|^Keep the narration|^The generated/.test(error.message)?error.message:'Voice generation timed out. Check ElevenLabs history before generating again.'});
   }

@@ -64,8 +64,8 @@ async function attachVoice(record){
   $('videoNarration').hidden=$('videoClearVoice').hidden=$('videoDownloadNarration').hidden=false;
   $('videoDownloadNarration').href=voiceUrl;
   $('videoDownloadNarration').download=record.type?.includes('wav')?'ezzy-narration.wav':record.type?.includes('mp4')?'ezzy-narration.m4a':'ezzy-narration.mp3';
-  $('voiceStatus').textContent=voice.source==='elevenlabs' && voice.settingsVersion!=='english-stable-v1'?
-    'This saved take uses older narration settings. Generate a fresh take to apply the English voice settings.':
+  $('voiceStatus').textContent=voice.source==='elevenlabs' && voice.settingsVersion!=='english-ezzy-v2'?
+    'This recording predates the Ezzy pronunciation update. Listen before exporting. Generating a new take uses credits.':
     'Narration loaded. Listen and preview before exporting.';
 }
 function field(scene,key,label,max,tag='textarea'){
