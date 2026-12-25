@@ -9,14 +9,15 @@
   <base target="_top">
   <title>Post editor · Ezzy</title>
   <link rel="stylesheet" href="studio.css?v=9c624a25">
-  <link rel="stylesheet" href="instagram.css?v=7f65b769">
+  <link rel="stylesheet" href="instagram.css?v=planner1">
 </head>
 <body>
   <header><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"></svg>Ezzy.</a>
-    <a href="index.html">← All templates</a></header>
+    <a href="index.html">← Example gallery</a></header>
   <nav aria-label="Social Studio">
     <button data-panel="create" aria-pressed="true">Create</button>
     <button data-panel="video">Video</button>
+    <button data-panel="planner">Planner</button>
     <button data-panel="reddit">Reddit</button>
     <button data-panel="scheduled">Scheduled Content</button>
     <button data-panel="library">Library</button>
@@ -29,16 +30,58 @@
     <button id="disconnect" hidden>Disconnect</button>
     <button id="sync" hidden>Sync now</button>
   </div>
-  <label>Launch plan<select id="launchDay"><option value="">Choose a day to load its template…</option></select></label>
-  <p id="launchHint" role="status"></p>
   <p id="igNotice" role="status"></p>
+  <section id="planner" class="panel" hidden>
+    <h1>Plan your week</h1>
+    <div class="igbar">
+      <button id="prevWeek" aria-label="Previous week">←</button>
+      <strong id="weekRange"></strong>
+      <button id="nextWeek" aria-label="Next week">→</button>
+      <button id="thisWeek">Today</button>
+      <input id="weekDate" type="date" aria-label="Go to date">
+      <button id="copyWeek">Copy week</button>
+      <button id="reviewWeek" class="button">Review &amp; schedule</button>
+    </div>
+    <p id="weekSummary"></p>
+    <div id="weekDays"></div>
+    <p class="plannerHelp">Your plans and templates stay in this browser. Scheduled posts run on Ezzy’s server. Share Stories manually in Instagram.</p>
+    <details id="weekExamples"><summary>Start with an example week</summary>
+      <div class="igbar"><select id="exampleWeek" aria-label="Example week"></select><button id="importWeek">Add as drafts</button></div>
+      <label>Launch plan<select id="launchDay"><option value="">Open a single example…</option></select></label>
+    </details>
+    <h2>My templates</h2>
+    <p>Use “Save as template” in Create or Video. Edit a saved template here. Existing plans keep their own copy.</p>
+    <div id="myTemplates"></div>
+  </section>
+  <dialog id="planDialog" aria-labelledby="planTitle">
+    <h2 id="planTitle">Add to plan</h2>
+    <form id="planForm">
+      <label id="planNameLabel">Template name<input id="planName" maxlength="90"></label>
+      <label id="planSourceLabel">Start with<select id="planSource"></select></label>
+      <label id="planTimeLabel">Local date and time<input type="datetime-local" id="planTime"></label>
+      <label id="planNoteLabel">Notes or poll choices<textarea id="planNote" rows="2" maxlength="1000"></textarea></label>
+      <p id="planError" role="alert"></p>
+      <div class="igbar"><button type="button" id="planCancel">Cancel</button><button class="button" id="planSubmit">Save</button></div>
+    </form>
+  </dialog>
+  <dialog id="weekReview" aria-labelledby="reviewTitle">
+    <h2 id="reviewTitle">Review week</h2>
+    <p id="reviewAccount"></p><div id="reviewList"></div>
+    <p id="reviewStatus" role="status"></p>
+    <div class="igbar"><button id="closeWeek">Back</button><button class="button" id="confirmWeek" disabled>Schedule selected</button></div>
+  </dialog>
+  <p id="launchHint" role="status"></p>
   <main id="create" class="editor">
     <section>
       <h1>Make a post</h1>
+      <div class="igbar"><button id="createPlan" class="button">Add to plan</button><button id="createTemplateSave">Save as template</button></div>
+      <label id="createSavedLabel" hidden>My templates<select id="createSaved"></select></label>
+      <div id="createContext" class="igbar" hidden><strong></strong><button id="createUpdate">Save changes</button><button id="createDetach">Work on a copy</button></div>
       <label>Template<select id="post"></select></label>
       <div id="recreateTools">
-        <button id="recreatePost" aria-haspopup="dialog">Recreate with AI</button>
+        <button id="recreatePost" aria-haspopup="dialog">Recreate with AI · uses credits</button>
         <button id="restorePost" hidden>Restore original</button>
+        <button id="swapScreen">Change screenshot</button>
         <button id="writeExample">Write your own example</button>
         <p id="pairedScreen"></p>
       </div>
@@ -80,7 +123,7 @@
       <label>Button text<input id="button" maxlength="30" placeholder="Optional"></label>
       <label>Instagram caption<textarea id="caption" rows="5" maxlength="2200" placeholder="Write a caption or generate one from the artwork."></textarea></label>
       <div class="igbar">
-        <button id="aiCaption">Draft caption &amp; hashtags</button>
+        <button id="aiCaption">AI caption · uses credits</button>
         <button id="savePost">Save draft</button>
       </div>
       <button id="review" class="button" disabled>Review post</button>
@@ -96,7 +139,7 @@
   </main>
   <dialog id="recreateDialog" aria-labelledby="recreateTitle">
     <div class="recreate-heading">
-      <h2 id="recreateTitle">Recreate with AI</h2>
+      <h2 id="recreateTitle">Recreate with AI · uses credits</h2>
       <button id="closeRecreate">Close</button>
     </div>
     <div class="recreate-options" role="group" aria-label="What should change?">
@@ -115,6 +158,9 @@
     <div class="editor video-editor">
       <section>
         <h1>Make a video</h1>
+      <div class="igbar"><button id="videoPlan" class="button">Add to plan</button><button id="videoTemplateSave">Save as template</button></div>
+      <label id="videoSavedLabel" hidden>My templates<select id="videoSaved"></select></label>
+      <div id="videoContext" class="igbar" hidden><strong></strong><button id="videoUpdate">Save changes</button><button id="videoDetach">Work on a copy</button></div>
         <p>Build a short Reel with Ezzy’s current design. Edit the scenes, add narration when you’re ready, then export or schedule.</p>
         <label>Starting point<select id="videoTemplate"></select></label>
         <div class="igbar"><button id="videoSave">Save video draft</button><button id="videoDelete" hidden>Delete draft</button></div>
@@ -122,7 +168,7 @@
         <button id="videoAdd">+ Add scene</button>
         <h3>Narration</h3>
         <label>ElevenLabs voice<select id="videoVoice"><option value="">Choose another voice</option><option value="tnSpp4vdxKPjI9w0GnoV" selected>Hope · Ezzy’s default voice</option></select></label>
-        <div class="igbar"><button id="videoLoadVoices">Load voices</button><button id="videoGenerateVoice">Generate narration</button></div>
+        <div class="igbar"><button id="videoLoadVoices">Load voices</button><button id="videoGenerateVoice">Generate narration · uses credits</button></div>
         <p id="voiceStatus">Hope is selected. Generate narration when you’re ready, or export silently.</p>
         <audio id="videoNarration" controls hidden></audio>
         <a id="videoDownloadNarration" download="ezzy-narration.mp3" hidden>Download narration</a>
@@ -152,7 +198,7 @@
         <label>Community<input id="redditCommunity" maxlength="100" placeholder="r/yourcommunity (optional)"></label>
         <label>Community rules<textarea id="redditRules" rows="4" maxlength="5000" placeholder="Paste relevant rules, including rules about business posts and links."></textarea></label>
         <label>Topic, angle and facts<textarea id="redditBrief" rows="6" maxlength="2400" placeholder="A resume says ‘helped with onboarding.’ Discuss how to show what someone actually owned. Include an illustrative rewrite and ask what detail people find hardest to explain."></textarea></label>
-        <button id="redditGenerate" class="button">Draft three options</button>
+        <button id="redditGenerate" class="button">Draft three options · uses credits</button>
         <p id="redditStatus" role="status"></p>
         <p id="redditNotes"></p>
         <div id="redditOptions"></div>
@@ -200,7 +246,7 @@
   <section id="ideas" class="panel" hidden>
     <h2>What to try next</h2>
     <p>Compare your recent posts and get two experiments based on their performance. This sends synced post captions and metrics to Claude.</p>
-    <button id="recommend" class="button" disabled>Generate recommendations</button>
+    <button id="recommend" class="button" disabled>Generate recommendations · uses credits</button>
     <p id="advice"></p>
   </section>
   <dialog id="confirmPost">
@@ -220,10 +266,11 @@
   <script src="posts.js?v=42587241"></script>
   <script src="draw.js?v=ca2ce49f"></script>
   <script src="launch.js?v=1"></script>
-  <script src="editor.js?v=launch1"></script>
+  <script src="editor.js?v=planner1"></script>
   <script src="recreate.js?v=6fa602d7"></script>
-  <script src="instagram.js?v=launch1"></script>
+  <script src="planner.js?v=1"></script>
+  <script src="instagram.js?v=planner1"></script>
   <script src="reddit.js?v=816e10c2"></script>
-  <script type="module" src="video-editor.js?v=launch1"></script>
+  <script type="module" src="video-editor.js?v=planner1"></script>
 </body>
 </html>

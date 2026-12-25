@@ -6,7 +6,7 @@ const download = byId('download');
 const drafts = new Map();
 const originals = new Map();
 const exampleFields = {question:'exampleQuestion',answer:'exampleAnswer',feedback:'exampleFeedback'};
-let current,hasExample=false;
+let current,hasExample=false,customScreen=false;
 EzzyArt.paint(document.querySelector('.brand svg'),'default');
 const starters=document.createElement('optgroup'),examples=document.createElement('optgroup');
 starters.label='Reusable templates';
@@ -16,6 +16,15 @@ for(const [slug,p] of Object.entries(posts))examples.append(new Option(p.title,s
 picker.append(starters,examples);
 Object.assign(posts,launchPlan.images);
 picker.value='meet-ezzy';
+byId('swapScreen').onclick=()=>{
+  if(!confirm('Choose a different screenshot? The headline, supporting text, caption and example will clear so you can write matching copy. Restore original will undo this.'))return;
+  render();
+  if(!originals.has(current))originals.set(current,{template:current,format:byId('format').value,values:drafts.get(current),caption:byId('caption').value});
+  customScreen=true;hasExample=false;
+  for(const id of ['headline','body','before','button','caption',...Object.values(exampleFields)])byId(id).value='';
+  byId('caption').dispatchEvent(new Event('input',{bubbles:true}));
+  render();byId('screen').focus();
+};
 byId('writeExample').onclick=()=>{
   render();
   if(!originals.has(current))originals.set(current,{template:current,format:byId('format').value,values:drafts.get(current),caption:byId('caption').value});
@@ -28,7 +37,7 @@ for (const name of EzzyArt.names) byId('expression').add(new Option(name[0].toUp
 
 function render() {
   const product = ProductVisuals.layouts.includes(byId('layout').value);
-  const custom = current==='blank';
+  const custom = current==='blank' || customScreen;
   if(!custom){
     byId('screen').value=posts[current].screen;
     byId('screenNote').value=ProductVisuals.metadata(posts[current].screen).description;
@@ -38,6 +47,7 @@ function render() {
   byId('expressionControl').parentElement.style.gridTemplateColumns=product?'1fr':'';
   if(!product && byId('color').value==='ink')byId('color').value='paper';
   const values = Object.fromEntries(fields.map(key=>[key,byId(key).value]));
+  if(customScreen)values.customScreen=true;
   if(hasExample){
     values.example=Object.fromEntries(Object.entries(exampleFields).map(([key,id])=>[key,byId(id).value.trim()]));
     values.screenNote=Object.values(values.example).join(' ');
@@ -45,9 +55,10 @@ function render() {
   byId('recreateTools').hidden=!product && !originals.has(current);
   byId('recreatePost').hidden=!product;
   byId('restorePost').hidden=!originals.has(current);
+  byId('swapScreen').hidden=!product || (custom && !hasExample);
   byId('writeExample').hidden=!product || hasExample;
   byId('pairedScreen').textContent=product && !custom && !hasExample ?
-    'Includes “'+ProductVisuals.metadata(values.screen).name+'”. Write your own example for a different role, or choose From scratch for a screenshot.' : '';
+    'Includes “'+ProductVisuals.metadata(values.screen).name+'”. Change the screenshot or write a conversation for any role.' : '';
   byId('screenControls').hidden=!product || !custom || hasExample;
   byId('exampleEditor').hidden=!product || !hasExample;
   byId('screenSource').textContent=ProductVisuals.metadata(values.screen)?.illustrative?'Captured from the marketing site · illustrative coaching example.':'Uploaded screenshot · saved in this browser.';
@@ -80,6 +91,7 @@ function loadTemplate() {
   current = picker.value;
   const post = drafts.get(current) || posts[current];
   if(launchPlan.images[current] && !drafts.has(current))byId('format').value=current==='demo'?'1350':'1920';
+  customScreen=!!post.customScreen;
   hasExample=!!post.example;
   byId('exampleEditor').open=hasExample;
   for(const [key,id] of Object.entries(exampleFields)) byId(id).value=post.example?.[key] || '';
@@ -99,7 +111,7 @@ byId('screen').addEventListener('change',()=>{
 byId('screenUpload').onchange=async()=>{
   try{
     const id=await ProductVisuals.upload(byId('screenUpload').files[0]);
-    if(current!=='blank' || hasExample){screenMenu();return}
+    if((current!=='blank' && !customScreen) || hasExample){screenMenu();return}
     screenMenu(id);byId('screenNote').value='';
     if(!ProductVisuals.layouts.includes(byId('layout').value))byId('layout').value='closeup';
     render();

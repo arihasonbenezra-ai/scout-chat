@@ -110,7 +110,8 @@ test('Video Studio renders real H.264 MP4s, preserves uploaded speech, and saves
       if(error)throw Error('Uploaded screenshot did not render: '+error);
       const scenes=structuredClone(v.videoTemplates[3].scenes);
       const canvas=d.getElementById('videoCanvas'),timing={cues:[0,2],duration:4};
-      const silent=await v.renderMp4(canvas,scenes,timing,null);
+      scenes.forEach(scene=>scene.seconds=2);
+      const silent=await v.renderPlanned({scenes},{progress:()=>{}});
       const context=new w.AudioContext();
       const bytes=await (await fetch('/email/social/src/mock-voice.mp3')).arrayBuffer();
       const original=await context.decodeAudioData(bytes.slice(0));

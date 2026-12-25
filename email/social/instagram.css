@@ -86,3 +86,31 @@ dialog .igbar{justify-content:space-between;margin-bottom:0}
 .reddit-option p{font-size:15px;line-height:1.5}
 #redditStatus:not(:empty){padding:12px;background:#faf3f0;border-radius:10px}
 #redditTitleCount{font-size:12px;margin-top:-8px}
+
+#planner h1{font-size:clamp(34px,4vw,48px)}
+#weekRange{font-size:18px;letter-spacing:-.03em}
+#weekDate,#exampleWeek{width:auto;max-width:100%;margin:0}
+#reviewWeek{margin-left:auto}
+#weekSummary,.plannerHelp,#weekExamples,#myTemplates{font-size:14px;color:#655d58}
+#weekDays,#weekExamples,#myTemplates:not(:empty){border:1px solid #e6ded9;background:white;border-radius:14px;overflow:hidden}
+#weekExamples{padding:16px}
+#weekExamples summary{cursor:pointer;font-weight:550;color:#252422}
+.planDay,.planRow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 18px}
+.planDay+.planDay,#myTemplates .planRow+.planRow{border-top:1px solid #eee7e2}
+.planDay.today{background:#fff6f1}
+.planDay>strong{width:132px;font-size:15px}
+.planDay>div,.planCopy{flex:1;min-width:0;overflow-wrap:anywhere}
+.planRow{padding:10px;font-size:14px}
+.planRow+.planRow{border-top:1px solid #eee7e2}
+.planCopy small{display:block;color:#655d58;margin:4px 0;white-space:pre-line}
+.planRow button,.planDay button{padding:7px 10px}
+.planRow img,.planRow canvas{width:54px;height:68px;object-fit:contain}
+#weekReview{width:min(660px,95vw)}
+#reviewList article{border-top:1px solid #e6ded9;padding:16px 0;overflow-wrap:anywhere}
+#reviewList label{display:flex;gap:10px;align-items:center}
+#reviewList input{width:auto;margin:0}
+#reviewList img,#reviewList video{width:100%;max-height:350px;object-fit:contain}
+#reviewList p{white-space:pre-line}
+#planError:not(:empty){color:#943628}
+#videoContext,#createContext{background:#fff2ed;padding:12px;border-radius:10px;overflow-wrap:anywhere}
+@media(max-width:680px){.planDay{align-items:flex-start;padding:12px}.planDay>div{flex-basis:100%;order:3}.planDay>strong{flex:1}.planCopy{min-width:120px}.planRow{padding:8px 0}#myTemplates .planRow{padding:10px}#reviewWeek{margin-left:0}}

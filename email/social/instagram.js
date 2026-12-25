@@ -30,6 +30,7 @@
       tab.setAttribute('aria-pressed',String(selected));
       $(tab.dataset.panel).hidden=!selected;
     }
+    if(name==='planner')planner.refresh();
     if(name==='library') library();
     if(name==='scheduled') loadSchedule().catch(error=>notice(error.message));
   }
@@ -152,10 +153,10 @@
     render();
     return {template:current,format:$('format').value,values:drafts.get(current),caption:$('caption').value};
   }
-  function openPost(post,original){
+  function openPost(post,original,keepPlan=false){
     const {template,values,caption,format}=post;
     // Older drafts could pair any screenshot with a preset. Keep that work editable as a custom post.
-    const custom=values.screen && values.screen!==posts[template]?.screen && ProductVisuals.layouts.includes(values.layout);
+    const custom=!values.customScreen && values.screen && values.screen!==posts[template]?.screen && ProductVisuals.layouts.includes(values.layout);
     const slug=custom || !Object.hasOwn(posts,template)?'blank':template;
     picker.value=slug;
     $('format').value=format;
@@ -163,7 +164,7 @@
     captions.set(slug,caption);
     if(original)originals.set(slug,original);
     else originals.delete(slug);
-    picker.dispatchEvent(new Event('change'));
+    picker.dispatchEvent(Object.assign(new Event('change'),{keepPlan}));
   }
   const launch=$('launchDay');
   launchPlan.entries.forEach((entry,index)=>{
@@ -192,13 +193,13 @@
   };
   for(const id of ['post','videoTemplate','format'])$(id).addEventListener('change',()=>{$('launchHint').textContent=''});
   setupRecreation({call,snapshot,apply:(post,original,warning)=>{
-    openPost(post,originals.get(current) || original);
+    openPost(post,originals.get(current) || original,true);
     notice(warning || 'Version applied. Restore original brings back your starting post.');
   }});
   $('restorePost').onclick=()=>{
     const original=originals.get(current);
     if(!original || !confirm('Restore your original post and replace the current edits?'))return;
-    openPost(original);
+    openPost(original,null,true);
     notice('Original post restored.');
   };
   $('review').onclick=()=>{
@@ -311,7 +312,7 @@
         cancel.onclick=async()=>{
           if(!confirm('Cancel this scheduled post for @'+item.username+'?')) return;
           cancel.disabled=true;
-          try{await call('cancelSchedule',{id:item.id});await loadSchedule();notice('Scheduled post canceled.')}
+          try{await call('cancelSchedule',{id:item.id});await planner.canceled(item.id);await loadSchedule();notice('Scheduled post canceled.')}
           catch(error){notice(error.message);cancel.disabled=false}
         };
         card.append(cancel);
@@ -380,8 +381,9 @@
   action('recommend',async()=>{
     $('advice').textContent=(await call('recommend')).text;
   });
+  const planner=setupPlanner({panel,call,notice,snapshot,openPost,account:()=>account});
   const requestedTab=new URL(parent.location.href).searchParams.get('tab');
-  if(['create','video','scheduled','library','insights','ideas'].includes(requestedTab)) panel(requestedTab);
+  if(['create','video','planner','scheduled','library','insights','ideas'].includes(requestedTab)) panel(requestedTab);
   controls();
   init().catch(error=>{
     notice(error.message);

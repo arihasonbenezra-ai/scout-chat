@@ -190,7 +190,7 @@ $('videoGenerateVoice').onclick=async()=>{
     await attachVoice({bytes,key:spokenKey(),cues:result.cues,duration:result.duration,source:'elevenlabs',settingsVersion:result.settingsVersion,voiceId:result.voiceId});
     invalidate();$('voiceStatus').textContent='Narration ready. Listen and preview before exporting.';
   }catch(error){message(error.message)}
-  finally{button.disabled=$('videoVoice').disabled=false;button.textContent='Generate narration'}
+  finally{button.disabled=$('videoVoice').disabled=false;button.textContent='Generate narration · uses credits'}
 };
 $('videoExport').onclick=async()=>{
   if(busy)return;
@@ -315,10 +315,22 @@ async function loadReel(entry){
   stop();clearVoice();
   scenes=clone(entry.scenes);
   $('videoCaption').value=entry.caption;
-  $('videoTemplate').value=selectedTemplate=entry.id;
+  if(entry.voice)await attachVoice(entry.voice);
+  $('videoTemplate').value=selectedTemplate=videoTemplates.some(t=>t.id===entry.id)?entry.id:'blank';
   $('videoDelete').hidden=true;
   sceneEditor();invalidate();dirty=false;message('');
   return true;
 }
 // Rendering helpers are also used by the explicit browser export regression test.
-window.EzzyVideo={loadReel,renderMp4,drawVideoFrame,timeline,videoTemplates};
+function snapshotReel(){
+  if(busy)throw Error('Wait for the MP4 export to finish.');
+  const recording=voice?{...voice}:null;
+  if(recording)delete recording.audioBuffer;
+  return clone({id:selectedTemplate,scenes,caption:$('videoCaption').value,voice:recording});
+}
+async function renderPlanned(entry,options){
+  cleanScenes(entry.scenes);
+  const audio=entry.voice?await decode(entry.voice.bytes):null;
+  return renderMp4(document.createElement('canvas'),entry.scenes,timeline(entry.scenes,entry.voice),audio,options);
+}
+window.EzzyVideo={snapshotReel,renderPlanned,loadReel,renderMp4,drawVideoFrame,timeline,videoTemplates};

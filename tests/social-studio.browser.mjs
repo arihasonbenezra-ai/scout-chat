@@ -11,8 +11,17 @@ import {join,resolve} from 'node:path';
 const root=resolve('.');
 const page=readFileSync(join(root,'api/_admin-pages/make.html'),'utf8');
 const setup=`<script>
+window.queued=[];
 window.fetch=async(url,options)=>{
+  if(url==='/test-upload' && options.method==='PUT')return new Response('');
   const body=JSON.parse(options.body);window.lastRequest=body;
+  if(body.op==='videoUpload')return Response.json({url:'/test-upload',path:'test.mp4'});
+  if(body.op==='schedule'){
+    window.queued.push(body);
+    if(window.failSchedule)return Response.json({error:'Timeout'},{status:500});
+    return Response.json({item:body});
+  }
+  if(body.op==='schedules')return Response.json({items:window.queued.map(x=>({id:x.id,status:'scheduled',scheduled_at:x.scheduledAt,caption:x.caption}))});
   if(body.op==='creativeHooks' && window.holdPreview)await new Promise(resolve=>window.releasePreview=resolve);
   if(body.op==='creativeHooks')return Response.json({ideas:[1,2,3].map(n=>({
     headline:'What changed on shift '+n+'?',body:'Make the result clear.',caption:'Example '+n,
@@ -164,12 +173,86 @@ setTimeout(async()=>{
     el('exampleFeedback').value='Explain the change.';
     render();
     if(!el('out').alt.includes('simplified setup') || !el('download').hasAttribute('href'))throw Error('Cannot replace role');
+    const waitFor=async(fn,name)=>{
+      for(let i=0;i<150;i++){
+        if(fn())return;
+        await new Promise(resolve=>setTimeout(resolve,20));
+      }
+      throw Error(name+' '+el('igNotice').textContent+' '+el('planError').textContent);
+    };
+    const rows=()=>[...document.querySelectorAll('#weekDays .planRow')];
+    const tab=name=>document.querySelector('[data-panel="'+name+'"]').click();
+    const click=(row,text)=>[...row.querySelectorAll('button')].find(b=>b.textContent===text).click();
+    el('swapScreen').click();
+    if(el('screenControls').hidden || el('headline').value || el('caption').value)throw Error('Stale screenshot copy');
+    el('screen').value='fit';el('screen').dispatchEvent(new Event('change'));
+    el('headline').value='Any role';el('format').value='1350';
+    el('createTemplateSave').click();el('planName').value='My own template';el('planSubmit').click();
+    await waitFor(()=>document.querySelector('#myTemplates .planRow'),'Template not saved');
+    await el('nextWeek').onclick();
+    if(document.querySelectorAll('.planDay').length!==7 || rows().length)throw Error('Expected blank 7 day week');
+    document.querySelectorAll('.planDay')[6].querySelector('button').click();
+    if(el('planSource').selectedOptions[0].textContent!=='My own template')throw Error('Missing custom starter');
+    el('planSubmit').click();
+    await waitFor(()=>!el('createContext').hidden,'Add & edit');
+    if(el('screen').value!=='fit' || el('headline').value!=='Any role')throw Error('Lost template edits');
+    el('headline').value='Sunday post';await el('createUpdate').onclick();
+    await waitFor(()=>rows()[0]?.textContent.includes('Sunday post'),'Save changes');
+    click(document.querySelector('#myTemplates .planRow'),'Edit');
+    await waitFor(()=>!el('createContext').hidden,'Edit template');
+    if(el('headline').value!=='Any role')throw Error('Editing post modified template');
+    el('headline').value='Changed starter';await el('createUpdate').onclick();
+    await waitFor(()=>rows()[0]?.textContent.includes('Sunday post'),'Editing template modified post');
+    el('copyWeek').click();el('planSubmit').click();
+    await waitFor(()=>!el('planDialog').open && rows()[0]?.textContent.includes('Sunday post'),'Copy');
+    await el('reviewWeek').onclick();
+    if(!el('confirmWeek').disabled || window.queued.length)throw Error('Scheduled without review');
+    document.querySelector('#reviewList input').click();await el('confirmWeek').onclick();
+    if(window.queued.length!==1 || !window.queued[0].image || !el('reviewWeek').disabled)throw Error('Schedule once');
+    await el('prevWeek').onclick();
+    if(el('reviewWeek').disabled)throw Error('Scheduling a copy affected original');
+    window.failSchedule=true;
+    await el('reviewWeek').onclick();document.querySelector('#reviewList input').click();await el('confirmWeek').onclick();
+    if(!el('reviewWeek').disabled || window.queued.length!==2)throw Error('Unexpected retry');
+    await el('nextWeek').onclick();await el('nextWeek').onclick();await el('importWeek').onclick();
+    if(rows().length!==5 || document.querySelectorAll('#weekDays a').length!==2)throw Error('Import week');
+    const renderVideo=window.EzzyVideo.renderPlanned;
+    window.EzzyVideo.renderPlanned=async()=>new Blob(['test'],{type:'video/mp4'});
+    await el('reviewWeek').onclick();
+    if(document.querySelectorAll('#reviewList input').length!==3 || document.querySelectorAll('#reviewList video').length!==2)throw Error('Wrong weekly review');
+    el('closeWeek').click();window.EzzyVideo.renderPlanned=renderVideo;
+    click(rows()[0],'Edit');
+    await waitFor(()=>!el('videoContext').hidden,'Open planned Reel');
+    el('videoCaption').value='Changed Reel caption';
+    await el('videoUpdate').onclick();
+    await waitFor(()=>!el('planner').hidden && rows().length===5,'Save Reel');
+    click(rows()[0],'Edit');
+    await waitFor(()=>!el('videoContext').hidden && el('videoCaption').value==='Changed Reel caption','Read Reel');
+    tab('planner');
+    await waitFor(()=>rows().length===5,'Week reload');
+    if(document.documentElement.scrollWidth>innerWidth)throw Error('Planner overflow');
+    window.failSchedule=false;
+    window.EzzyVideo.renderPlanned=async()=>new Blob(['test'],{type:'video/mp4'});
+    await el('reviewWeek').onclick();
+    for(const box of document.querySelectorAll('#reviewList input'))box.click();
+    await el('confirmWeek').onclick();
+    const batch=window.queued.slice(2);
+    if(batch.length!==3 || batch[0].caption!=='Changed Reel caption' || batch[0].mediaType!=='REELS' ||
+       !batch[1].image || batch[2].mediaType!=='REELS' || !el('reviewWeek').disabled ||
+       new Set(batch.map(item=>item.id)).size!==3)throw Error('Batch scheduling mismatch');
+    window.EzzyVideo.renderPlanned=renderVideo;
+    await el('nextWeek').onclick();
+    el('createSaved').selectedIndex=1;
+    await el('createSaved').onchange();
+    if(el('headline').value!=='Changed starter' || !el('createContext').hidden)throw Error('Reuse saved template');
+    el('createPlan').click();el('planSubmit').click();
+    await waitFor(()=>rows()[0]?.textContent.includes('Changed starter'),'Ad hoc post');
     window.finish({passed:panels.map(tab=>tab.dataset.panel)});
   }catch(error){window.finish({error:error.message})}
 },300);
 </script>`;
 
-test('Social Studio tabs, AI post previews, draft recovery and Reddit on mobile and desktop',async()=>{
+test('Social Studio planning, weekly scheduling, templates, AI previews, drafts and Reddit on mobile and desktop',async()=>{
   // Wait for real image decoding and IndexedDB instead of advancing Chrome's virtual clock.
   let finish;
   const server=createServer((req,res)=>{
@@ -212,7 +295,7 @@ test('Social Studio tabs, AI post previews, draft recovery and Reddit on mobile 
           timeout=setTimeout(()=>reject(Error('Timed out waiting for Social Studio at '+width)),20000);
         })]));
         assert.ok(!result.error,'At '+width+'px: '+result.error);
-        assert.deepEqual(result.passed,['create','video','reddit','scheduled','library','insights','ideas']);
+        assert.deepEqual(result.passed,['create','video','planner','reddit','scheduled','library','insights','ideas']);
       }finally{
         clearTimeout(timeout);
         browser.kill();
