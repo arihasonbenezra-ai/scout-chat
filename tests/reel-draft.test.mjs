@@ -30,6 +30,8 @@ test('only the requested visual and script fields enter the editor',async t=>{
   assert.equal(request.mock.callCount(),1);
   assert.deepEqual(JSON.parse(payload.messages[0].content),{brief:'Scheduling at a store'});
   assert.equal(payload.tools.length,1);
+  assert.equal(payload.model,'claude-sonnet-5-5');
+  assert.equal(payload.tool_choice,undefined,'Sonnet rejects forced tool selection');
   assert.equal(cleanScenes(result.body.scenes).length,3);
   assert.equal(result.body.caption,sample().caption);
   for(const s of result.body.scenes){
@@ -45,4 +47,17 @@ test('incomplete, repetitive or invalid drafts are rejected without retries',asy
     assert.equal((await send('Draft')).code,502);
   }
   assert.equal(request.mock.callCount(),6);
+});
+
+test('request rejection and missing tool results have distinct safe messages without retries',async t=>{
+  const previous=process.env.ANTHROPIC_API_KEY;
+  t.after(()=>{if(previous===undefined)delete process.env.ANTHROPIC_API_KEY;else process.env.ANTHROPIC_API_KEY=previous});
+  process.env.ANTHROPIC_API_KEY='test-key';
+  const responses=[Response.json({error:{message:'private provider text'}},{status:400}),Response.json({content:[]})];
+  const request=t.mock.method(globalThis,'fetch',async()=>responses.shift());
+  const rejected=await send('Draft');
+  assert.match(rejected.body.error,/HTTP 400/);
+  assert.doesNotMatch(rejected.body.error,/private provider text/);
+  assert.match((await send('Draft')).body.error,/editable Reel/);
+  assert.equal(request.mock.callCount(),2);
 });

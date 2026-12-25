@@ -40,19 +40,38 @@ export default async function reelDraft({brief},res){
     return res.status(400).json({error:'Describe the Reel in 1 to 1,200 characters.'});
   const key=process.env.ANTHROPIC_API_KEY;
   if(!key)return res.status(503).json({error:'AI drafting is unavailable. You can still edit the scenes manually.'});
+  function failure(code,message,status=502){
+    // Keep prompts, generated copy and provider error bodies out of runtime logs.
+    console.warn('Reel draft failed',code);
+    return res.status(status).json({error:message+' Your current Reel is unchanged.'});
+  }
+  let response;
   try{
-    const response=await fetch('https://api.anthropic.com/v1/messages',{
+    response=await fetch('https://api.anthropic.com/v1/messages',{
       method:'POST',signal:AbortSignal.timeout(45000),
       headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01'},
       body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:2000,output_config:{effort:'low'},system,
         messages:[{role:'user',content:JSON.stringify({brief:brief.trim()})}],
-        tools:[tool],tool_choice:{type:'tool',name:tool.name}})
+        // Sonnet 5.5 rejects forced tool selection. Match the Studio post generator.
+        tools:[tool]})
     });
-    if(!response.ok)throw Error();
+  }catch(error){
+    if(error.name==='TimeoutError')return failure('timeout','Claude took too long to respond.',504);
+    return failure('network','Studio couldn’t reach Claude.');
+  }
+  if(!response.ok){
+    const code='provider_'+response.status;
+    if(response.status===429 || response.status===529)return failure(code,'Claude is busy. Try again later.',503);
+    if([401,403].includes(response.status))return failure(code,'Studio needs its Claude API access checked.',503);
+    if(response.status>=500)return failure(code,'Claude is temporarily unavailable.',503);
+    return failure(code,'Claude rejected Studio’s request (HTTP '+response.status+').');
+  }
+  try{
     const data=await response.json();
-    const result=parse(data.content?.find(x=>x.type==='tool_use' && x.name===tool.name)?.input);
-    return res.status(200).json(result);
+    const draft=data.content?.find(x=>x.type==='tool_use' && x.name===tool.name);
+    if(!draft)return failure('missing_tool','Claude didn’t return an editable Reel.');
+    return res.status(200).json(parse(draft.input));
   }catch{
-    return res.status(502).json({error:'Couldn’t draft three complete scenes. Your current Reel is unchanged.'});
+    return failure('invalid_draft','Claude returned incomplete or invalid scene details.');
   }
 }
