@@ -15,6 +15,12 @@ window.queued=[];
 window.fetch=async(url,options)=>{
   if(url==='/test-upload' && options.method==='PUT')return new Response('');
   const body=JSON.parse(options.body);window.lastRequest=body;
+  if(body.op==='reelDraft'){
+    if(body.brief==='error')return Response.json({error:'Draft failed'},{status:502});
+    return Response.json({scenes:['A different title','Check one duty','Ask Ezzy about coverage'].map(headline=>({
+      headline,body:'Compare the work.',label:'Job fit',expression:'thinking',layout:'portrait',color:'blush',seconds:6,spoken:'Would you apply for this job?'
+    })),caption:'Consider a scheduling role.'});
+  }
   if(body.op==='videoUpload')return Response.json({url:'/test-upload',path:'test.mp4'});
   if(body.op==='schedule'){
     window.queued.push(body);
@@ -223,11 +229,27 @@ setTimeout(async()=>{
     el('closeWeek').click();window.EzzyVideo.renderPlanned=renderVideo;
     click(rows()[0],'Edit');
     await waitFor(()=>!el('videoContext').hidden,'Open planned Reel');
+    const prior=el('videoCaption').value;
+    el('reelBrief').value='error';await el('draftReel').onclick();
+    if(el('videoCaption').value!==prior || !el('reelProposal').hidden)throw Error('Error changed draft');
+    el('reelBrief').value='Show a shift lead applying for a coordinator role';
+    await el('draftReel').onclick();
+    if(el('videoCaption').value!==prior || document.querySelectorAll('#reelFrames canvas').length!==3)throw Error('Missing three scene preview');
+    el('discardReel').click();
+    if(!el('reelProposal').hidden || el('videoCaption').value!==prior)throw Error('Discard changed draft');
+    await el('draftReel').onclick();el('applyReel').click();
+    if(el('videoCaption').value!=='Consider a scheduling role.' || document.querySelectorAll('#videoScenes details[open]').length!==3 ||
+       el('videoDateLabel').hidden || el('videoContext').hidden)throw Error('Draft lost planning context');
+    el('videoDate').value=el('videoDate').value.slice(0,11)+'14:35';
+    const firstHeadline=el('videoScenes').querySelector('textarea');
+    firstHeadline.value='Edited first scene';firstHeadline.dispatchEvent(new Event('input'));
     el('videoCaption').value='Changed Reel caption';
     await el('videoUpdate').onclick();
     await waitFor(()=>!el('planner').hidden && rows().length===5,'Save Reel');
     click(rows()[0],'Edit');
     await waitFor(()=>!el('videoContext').hidden && el('videoCaption').value==='Changed Reel caption','Read Reel');
+    if(!el('videoDate').value.endsWith('14:35') || el('videoScenes').querySelector('textarea').value!=='Edited first scene')
+      throw Error('Planned changes not persisted');
     tab('planner');
     await waitFor(()=>rows().length===5,'Week reload');
     if(document.documentElement.scrollWidth>innerWidth)throw Error('Planner overflow');

@@ -71,6 +71,10 @@ function setupPlanner({panel,call,notice,snapshot,openPost,account}){
     contexts[type]=item;
     const bar=$(type+'Context');bar.hidden=!item;
     $(type+'Plan').textContent=item?.at?'Add another copy':'Add to plan';
+    if(type==='video'){
+      $('videoDateLabel').hidden=!item?.at;
+      $('videoDate').value=item?.at||'';
+    }
     if(type==='create')$('review').hidden=!!item;
     else $('videoReview').hidden=!!item;
     if(item)bar.querySelector('strong').textContent=item.at?when(item.at)+' · '+(item.note||'Planned draft'):'Editing template · '+item.name;
@@ -99,8 +103,13 @@ function setupPlanner({panel,call,notice,snapshot,openPost,account}){
       const item=contexts[type];
       if(!item)return;
       const changed={...item,post:capture(type)};
+      if(type==='video' && item.at){
+        const value=$('videoDate').value;
+        if(!value || local(new Date(value))!==value)throw Error('Choose a valid local date and time.');
+        changed.at=value;
+      }
       await save([changed]);context(type,null);
-      start=item.at?monday(item.at.slice(0,10)):start;
+      start=changed.at?monday(changed.at.slice(0,10)):start;
       panel('planner');notice(item.at?'Plan updated.':'Template updated. Existing posts are unchanged.');
     });
   }

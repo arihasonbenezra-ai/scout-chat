@@ -14,7 +14,7 @@ const pages={studio:'Email Studio',email:'A little about Ezzy',design:'Ezzy desi
 
 test('admin checks sessions before returning any tool, including access grants',async t=>{
   t.mock.method(globalThis,'fetch',async()=>{throw Error('No external request expected')});
-  for(const body of [{action:'draftEmail',prompt:'Hello'},{action:'session'},{action:'grant'},...Object.keys(pages).map(tool=>({action:'tool',tool}))]){
+  for(const body of [{action:'instagram',op:'reelDraft',brief:'test'},{action:'draftEmail',prompt:'Hello'},{action:'session'},{action:'grant'},...Object.keys(pages).map(tool=>({action:'tool',tool}))]){
     for(const token of [undefined,'no-session']){
       const res=await request(body,token);
       assert.equal(res.code,401);

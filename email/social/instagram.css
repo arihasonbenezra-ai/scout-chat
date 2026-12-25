@@ -114,3 +114,11 @@ dialog .igbar{justify-content:space-between;margin-bottom:0}
 #planError:not(:empty){color:#943628}
 #videoContext,#createContext{background:#fff2ed;padding:12px;border-radius:10px;overflow-wrap:anywhere}
 @media(max-width:680px){.planDay{align-items:flex-start;padding:12px}.planDay>div{flex-basis:100%;order:3}.planDay>strong{flex:1}.planCopy{min-width:120px}.planRow{padding:8px 0}#myTemplates .planRow{padding:10px}#reviewWeek{margin-left:0}}
+
+#reelWriter{margin:0 0 18px;padding:16px;border:1px solid #ead9d3;background:#faf3f0;border-radius:12px}
+#reelWriter p{font-size:14px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0}
+#reelWriter p:empty{display:none}
+#reelFrames article{display:flex;align-items:center;gap:12px;border-top:1px solid #ead9d3;margin-top:14px;padding-top:14px}
+#reelFrames canvas{width:32%;height:auto}
+#reelFrames div{min-width:0}
+#videoDateLabel{margin:0;width:100%}

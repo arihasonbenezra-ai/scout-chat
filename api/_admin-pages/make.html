@@ -9,7 +9,7 @@
   <base target="_top">
   <title>Post editor · Ezzy</title>
   <link rel="stylesheet" href="studio.css?v=9c624a25">
-  <link rel="stylesheet" href="instagram.css?v=planner1">
+  <link rel="stylesheet" href="instagram.css?v=reel2">
 </head>
 <body>
   <header><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"></svg>Ezzy.</a>
@@ -158,10 +158,23 @@
     <div class="editor video-editor">
       <section>
         <h1>Make a video</h1>
+        <div id="reelWriter">
+          <label>What should this Reel be about?
+            <textarea id="reelBrief" rows="3" maxlength="1200" placeholder="Show a shift lead how to explain scheduling experience when applying for a coordinator role."></textarea>
+          </label>
+          <button id="draftReel" class="button">Draft 3 scenes with AI</button>
+          <p>Uses Claude API credits. Only this prompt is sent. Includes a caption and spoken script. Audio is optional.</p>
+          <p id="reelStatus" role="status"></p>
+          <div id="reelProposal" hidden>
+            <div id="reelFrames"></div>
+            <p id="reelProposedCaption"></p>
+            <div class="igbar"><button id="applyReel">Use these scenes</button><button id="discardReel">Discard preview</button></div>
+          </div>
+        </div>
       <div class="igbar"><button id="videoPlan" class="button">Add to plan</button><button id="videoTemplateSave">Save as template</button></div>
       <label id="videoSavedLabel" hidden>My templates<select id="videoSaved"></select></label>
-      <div id="videoContext" class="igbar" hidden><strong></strong><button id="videoUpdate">Save changes</button><button id="videoDetach">Work on a copy</button></div>
-        <p>Build a short Reel with Ezzy’s current design. Edit the scenes, add narration when you’re ready, then export or schedule.</p>
+      <div id="videoContext" class="igbar" hidden><strong></strong><label id="videoDateLabel" hidden>Local date and time<input type="datetime-local" id="videoDate"></label><button id="videoUpdate">Save changes</button><button id="videoDetach">Work on a copy</button></div>
+
         <label>Starting point<select id="videoTemplate"></select></label>
         <div class="igbar"><button id="videoSave">Save video draft</button><button id="videoDelete" hidden>Delete draft</button></div>
         <div id="videoScenes"></div>
@@ -268,9 +281,9 @@
   <script src="launch.js?v=1"></script>
   <script src="editor.js?v=planner1"></script>
   <script src="recreate.js?v=6fa602d7"></script>
-  <script src="planner.js?v=1"></script>
+  <script src="planner.js?v=reel2"></script>
   <script src="instagram.js?v=planner1"></script>
   <script src="reddit.js?v=816e10c2"></script>
-  <script type="module" src="video-editor.js?v=planner1"></script>
+  <script type="module" src="video-editor.js?v=reel2"></script>
 </body>
 </html>

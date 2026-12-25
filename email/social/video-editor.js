@@ -271,7 +271,7 @@ $('videoCaption').oninput=()=>{dirty=true};
 $('videoTemplate').onchange=async()=>{
   if(busy)return;
   if(dirty && !confirm('Replace your unsaved video edits?')){$('videoTemplate').value=selectedTemplate;return}
-  stop();clearVoice();
+  resetProposal();stop();clearVoice();
   try{
     const id=$('videoTemplate').value;
     if(id.startsWith('draft:')){
@@ -312,7 +312,7 @@ async function loadReel(entry){
   await ready;
   if(busy)throw Error('Finish the current export before opening another Reel.');
   if(dirty && !confirm('Replace your unsaved video edits?'))return false;
-  stop();clearVoice();
+  resetProposal();stop();clearVoice();
   scenes=clone(entry.scenes);
   $('videoCaption').value=entry.caption;
   if(entry.voice)await attachVoice(entry.voice);
@@ -334,3 +334,59 @@ async function renderPlanned(entry,options){
   return renderMp4(document.createElement('canvas'),entry.scenes,timeline(entry.scenes,entry.voice),audio,options);
 }
 window.EzzyVideo={snapshotReel,renderPlanned,loadReel,renderMp4,drawVideoFrame,timeline,videoTemplates};
+
+// Keep the proposal separate from the editable Reel, its audio and any Planner record.
+let proposal,requestId=0;
+function resetProposal(){
+  requestId++;
+  proposal=null;
+  $('reelFrames').replaceChildren();
+  $('reelProposal').hidden=true;
+  $('reelStatus').textContent='';
+}
+$('reelBrief').oninput=resetProposal;
+$('discardReel').onclick=resetProposal;
+$('draftReel').onclick=async()=>{
+  const brief=$('reelBrief').value.trim();
+  if(!brief){$('reelStatus').textContent='Describe your idea first.';$('reelBrief').focus();return}
+  if($('draftReel').disabled)return;
+  const id=++requestId;
+  $('draftReel').disabled=true;
+  $('reelStatus').textContent='Drafting three scenes and a caption…';
+  try{
+    const next=await call('reelDraft',{brief});
+    await document.fonts.ready;
+    if(id!==requestId)return;
+    cleanScenes(next.scenes);
+    const timing=timeline(next.scenes);
+    const cards=next.scenes.map((scene,i)=>{
+      const card=node('article',''),canvas=node('canvas',''),info=node('div','');
+      drawVideoFrame(canvas,next.scenes,timing,timing.cues[i],true);
+      canvas.setAttribute('aria-label',[scene.label,scene.headline,scene.body].join(' '));
+      info.append(node('strong','Scene '+(i+1)+' · '+scene.seconds+'s'),node('p',scene.headline),node('p',scene.spoken));
+      card.append(canvas,info);return card;
+    });
+    $('reelFrames').replaceChildren(...cards);
+    $('reelProposedCaption').textContent=next.caption;
+    proposal=next;
+    $('reelProposal').hidden=false;
+    $('reelStatus').textContent='Preview only. Using these scenes replaces the open scenes, caption and narration in the editor. Saved drafts stay intact.';
+  }catch(error){if(id===requestId)$('reelStatus').textContent=error.message}
+  finally{$('draftReel').disabled=false}
+};
+$('applyReel').onclick=()=>{
+  if(!proposal || busy || $('draftReel').disabled)return;
+  if((dirty || voice) && !confirm('Replace your current edits, caption and narration with this draft?'))return;
+  stop();clearVoice();
+  scenes=clone(proposal.scenes);
+  $('videoCaption').value=proposal.caption;
+  selectedTemplate=$('videoTemplate').value='blank';
+  $('videoDelete').hidden=true;
+  resetProposal();
+  $('launchHint').textContent='';
+  sceneEditor();invalidate();
+  for(const card of $('videoScenes').children)card.open=true;
+  $('reelStatus').textContent=$('videoDateLabel').hidden?
+    'Edit the scenes below. Add to plan lets you pick a date and time.':'Edit the scenes and date below, then save changes in Planner.';
+  message('Draft only. Review & schedule in Planner when ready.');
+};
