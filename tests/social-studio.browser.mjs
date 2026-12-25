@@ -13,11 +13,18 @@ const page=readFileSync(join(root,'api/_admin-pages/make.html'),'utf8');
 const setup=`<script>
 window.fetch=async(url,options)=>{
   const body=JSON.parse(options.body);window.lastRequest=body;
+  if(body.op==='creativeHooks' && window.holdPreview)await new Promise(resolve=>window.releasePreview=resolve);
+  if(body.op==='creativeHooks')return Response.json({ideas:[1,2,3].map(n=>({
+    headline:'What changed on shift '+n+'?',body:'Make the result clear.',caption:'Example '+n,
+    ...(body.mode==='example'?{example:{question:'How did you know?',answer:'Our team saved '+n+' hours.',feedback:'Explain where the time went.'}}:{})
+  }))});
   return Response.json(body.action==='redditDraft'?{drafts:[1,2,3].map(n=>({title:'What did you build? '+n,body:'An illustrative example.\\n\\nDisclosure: I’m part of the team behind Ezzy.'})),notes:'Check the community rules.'}:{configured:true,id:'555',username:'test',items:[]});
 };
 window.confirm=()=>true;
+window.prompt=()=>'AI draft';
 Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.copied=text},configurable:true});
-window.onerror=message=>parent.document.title=JSON.stringify({error:String(message)});
+window.finish=result=>navigator.sendBeacon('/result',JSON.stringify(result));
+window.onerror=message=>window.finish({error:String(message)});
 </script>`;
 const checks=`<script>
 setTimeout(async()=>{
@@ -35,6 +42,81 @@ setTimeout(async()=>{
       if(tab.getAttribute('aria-pressed')!=='true') throw Error('Tab selection was not announced.');
     }
     const el=id=>document.getElementById(id);
+    await ProductVisuals.ready;
+    document.querySelector('[data-panel="create"]').click();
+    function template(slug){
+      el('post').value=slug;
+      el('post').dispatchEvent(new Event('change'));
+    }
+    for(const [slug,post] of Object.entries(posts)){
+      template(slug);
+      if(el('screen').value!==post.screen || el('screenControls').hidden!==(slug!=='blank'))
+        throw Error('Wrong template screenshot controls for '+slug);
+    }
+    template('interview');
+    el('headline').value='My edited headline';
+    el('caption').value='My edited caption';
+    el('caption').dispatchEvent(new Event('input',{bubbles:true}));
+    el('screen').value='strength';
+    el('screen').dispatchEvent(new Event('change'));
+    if(el('screen').value!=='interview')throw Error('A preset lost its paired screenshot');
+    window.holdPreview=true;
+    el('recreatePost').click();
+    el('generateHooks').click();
+    for(let i=0;i<100 && !window.releasePreview;i++)await new Promise(resolve=>setTimeout(resolve,10));
+    document.querySelector('[data-mode="example"]').click();
+    window.holdPreview=false;
+    window.releasePreview();
+    await new Promise(resolve=>setTimeout(resolve,40));
+    if(document.querySelector('.hook-idea'))throw Error('Old previews appeared under a different mode');
+    el('closeRecreate').click();
+    await new Promise(resolve=>setTimeout(resolve,40));
+    async function generate(mode){
+      el('recreatePost').click();
+      document.querySelector('[data-mode="'+mode+'"]').click();
+      el('generateHooks').click();
+      for(let i=0;i<100 && el('generateHooks').disabled;i++)await new Promise(resolve=>setTimeout(resolve,10));
+      const previews=document.querySelectorAll('.hook-idea canvas');
+      if(previews.length!==3 || window.lastRequest.mode!==mode || new Set([...previews].map(c=>c.toDataURL())).size!==3)
+        throw Error(mode+' previews failed: '+el('recreateStatus').textContent);
+      if(document.documentElement.scrollWidth>innerWidth || el('recreateDialog').scrollWidth>el('recreateDialog').clientWidth)
+        throw Error('Recreation dialog overflow');
+      if(el('headline').value!=='My edited headline' || el('caption').value!=='My edited caption')throw Error('Original changed before selection');
+      const chosen=previews[1].toDataURL();
+      document.querySelectorAll('.hook-idea button')[1].click();
+      if(el('out').src!==chosen || el('caption').value!=='Example 2')throw Error('Selected preview and output differ');
+      await new Promise(resolve=>setTimeout(resolve,30));
+    }
+    for(const mode of ['copy','variation','example']){
+      await generate(mode);
+      const changed=mode==='variation';
+      if((el('layout').value!=='closeup')!==changed || (el('color').value!=='blush')!==changed)throw Error('Wrong styling for '+mode);
+      if(mode==='example'){
+        if(el('exampleEditor').hidden || !el('out').alt.includes('saved 2 hours') || el('out').alt.includes('six hires'))
+          throw Error('Example contains the wrong conversation');
+        el('exampleAnswer').value='We saved time.';
+        el('savePost').click();
+        template('resume');
+        document.querySelector('[data-panel="library"]').click();
+        document.querySelector('#localDrafts button').click();
+        if(el('exampleAnswer').value!=='We saved time.' || !el('out').alt.includes('We saved time.'))throw Error('Lost example draft');
+      }
+      el('restorePost').click();
+      if(el('headline').value!=='My edited headline' || el('caption').value!=='My edited caption' || !el('exampleEditor').hidden)
+        throw Error('Lost original draft');
+    }
+    const storageKey='ezzy_social_drafts_v1';
+    const legacy={id:'legacy',name:'Old custom post',format:'1080',template:'interview',caption:'Keep this caption',
+      values:{...posts.interview,screen:'strength',headline:'Custom headline'}};
+    localStorage.setItem(storageKey,JSON.stringify([legacy]));
+    document.querySelector('[data-panel="library"]').click();
+    document.querySelector('#localDrafts button').click();
+    if(el('post').value!=='blank' || el('screenControls').hidden || el('screen').value!=='strength' ||
+        el('headline').value!=='Custom headline' || el('caption').value!=='Keep this caption')
+      throw Error('Legacy draft lost its custom screenshot or copy');
+    template('interview');
+    if(el('screen').value!=='interview') throw Error('Custom draft changed a preset');
+    document.querySelector('[data-panel="reddit"]').click();
     el('redditBrief').value='Show a practical resume example.';el('redditRules').value='No promotional links.';
     el('redditCommunity').value='r/example';el('redditGenerate').click();
     for(let i=0;i<100 && document.querySelectorAll('.reddit-option').length!==3;i++)await new Promise(resolve=>setTimeout(resolve,10));
@@ -54,14 +136,22 @@ setTimeout(async()=>{
     if(el('redditCopyFallback').hidden || !el('redditClipboardText').value.startsWith('An edited title'))throw Error('Full post clipboard fallback lost the title');
     el('redditDelete').click();
     if(el('redditSaved').options.length!==1 || el('redditBody').value==='')throw Error('Reddit delete lost editor copy');
-    parent.document.title=JSON.stringify({passed:panels.map(tab=>tab.dataset.panel)});
-  }catch(error){parent.document.title=JSON.stringify({error:error.message})}
+    window.finish({passed:panels.map(tab=>tab.dataset.panel)});
+  }catch(error){window.finish({error:error.message})}
 },300);
 </script>`;
 
-test('each Social Studio tab displays only its selected section on mobile and desktop',async()=>{
+test('Social Studio tabs, AI post previews, draft recovery and Reddit on mobile and desktop',async()=>{
+  // Wait for real image decoding and IndexedDB instead of advancing Chrome's virtual clock.
+  let finish;
   const server=createServer((req,res)=>{
     const url=new URL(req.url,'http://localhost');
+    if(url.pathname==='/result' && req.method==='POST'){
+      let result='';
+      req.on('data',chunk=>result+=chunk);
+      req.on('end',()=>{res.end();finish(result)});
+      return;
+    }
     if(url.pathname==='/email/social/make.html'){
       const html=page.replace('<head>','<head>'+setup).replace('</body>',checks+'</body>');
       res.setHeader('Content-Type','text/html;charset=utf-8');
@@ -80,22 +170,27 @@ test('each Social Studio tab displays only its selected section on mobile and de
   try{
     for(const width of [390,1200]){
       const profile=mkdtempSync(join(tmpdir(),'ezzy-tabs-'));
-      try{
-        const browser=spawn(process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',[
-          '--headless','--disable-background-networking','--disable-gpu','--virtual-time-budget=3500',
-          '--user-data-dir='+profile,'--window-size='+width+',950','--dump-dom',
+      const completed=new Promise(resolve=>{finish=resolve});
+      const browser=spawn(process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',[
+          '--headless','--disable-background-networking','--disable-gpu',
+          '--user-data-dir='+profile,'--window-size='+width+',950',
           'http://127.0.0.1:'+server.address().port+'/email/social/make.html?width='+width
-        ]);
-        let html='';
-        browser.stdout.on('data',chunk=>html+=chunk);
-        browser.stderr.resume();
-        const code=await new Promise((resolve,reject)=>{browser.on('error',reject);browser.on('close',resolve)});
-        assert.equal(code,0);
-        const title=html.match(/<title>(.*?)<\/title>/)?.[1];
-        const result=JSON.parse(title);
+      ],{stdio:'ignore'});
+      const closed=new Promise(resolve=>browser.once('close',resolve));
+      let timeout;
+      try{
+        const result=JSON.parse(await Promise.race([completed,new Promise((_,reject)=>{
+          browser.on('error',reject);
+          timeout=setTimeout(()=>reject(Error('Timed out waiting for Social Studio at '+width)),20000);
+        })]));
         assert.ok(!result.error,'At '+width+'px: '+result.error);
         assert.deepEqual(result.passed,['create','video','reddit','scheduled','library','insights','ideas']);
-      }finally{rmSync(profile,{recursive:true,force:true})}
+      }finally{
+        clearTimeout(timeout);
+        browser.kill();
+        await closed;
+        rmSync(profile,{recursive:true,force:true});
+      }
     }
   }finally{await new Promise(resolve=>server.close(resolve))}
 });

@@ -4,19 +4,36 @@ const picker = byId('post');
 const canvas = byId('c');
 const download = byId('download');
 const drafts = new Map();
-let current;
+const originals = new Map();
+const exampleFields = {question:'exampleQuestion',answer:'exampleAnswer',feedback:'exampleFeedback'};
+let current,hasExample=false;
 EzzyArt.paint(document.querySelector('.brand svg'),'default');
 for (const [slug,p] of Object.entries(posts)) picker.add(new Option(p.title,slug));
 for (const name of EzzyArt.names) byId('expression').add(new Option(name[0].toUpperCase()+name.slice(1),name));
 
 function render() {
   const product = ProductVisuals.layouts.includes(byId('layout').value);
+  const custom = current==='blank';
+  if(!custom){
+    byId('screen').value=posts[current].screen;
+    byId('screenNote').value=ProductVisuals.metadata(posts[current].screen).description;
+  }
   byId('inkBackground').hidden = !product;
   byId('expressionControl').hidden=product;
   byId('expressionControl').parentElement.style.gridTemplateColumns=product?'1fr':'';
   if(!product && byId('color').value==='ink')byId('color').value='paper';
   const values = Object.fromEntries(fields.map(key=>[key,byId(key).value]));
-  byId('screenControls').hidden=!product;
+  if(hasExample){
+    values.example=Object.fromEntries(Object.entries(exampleFields).map(([key,id])=>[key,byId(id).value.trim()]));
+    values.screenNote=Object.values(values.example).join(' ');
+  }
+  byId('recreateTools').hidden=!product && !originals.has(current);
+  byId('recreatePost').hidden=!product;
+  byId('restorePost').hidden=!originals.has(current);
+  byId('pairedScreen').textContent=product && !custom && !hasExample ?
+    'Includes “'+ProductVisuals.metadata(values.screen).name+'”. Choose From scratch to use your own screenshot.' : '';
+  byId('screenControls').hidden=!product || !custom || hasExample;
+  byId('exampleEditor').hidden=!product || !hasExample;
   byId('screenSource').textContent=ProductVisuals.metadata(values.screen)?.illustrative?'Captured from the marketing site · illustrative coaching example.':'Uploaded screenshot · saved in this browser.';
   const chat = values.layout==='chat', brain = values.layout==='brain';
   byId('extra').hidden = !chat && values.layout!=='rewrite';
@@ -24,11 +41,13 @@ function render() {
   byId('detail').textContent = brain ? 'Five connections, one per line' : chat ? 'Your reply' : values.layout==='rewrite' ? 'After' : product ? 'Supporting copy' : 'Body';
   byId('body').rows = brain ? 5 : 3;
   canvas.height = Number(byId('format').value);
-  const error = drawPost(canvas,values);
+  const error = product && hasExample && Object.values(values.example).some(line=>!line)
+    ? 'Complete all three parts of the conversation.' : drawPost(canvas,values);
   byId('size').textContent = '1080 × '+canvas.height;
   byId('error').textContent = error;
   const image = byId('out');
-  image.alt = [values.label,values.headline,!byId('extra').hidden && values.before,values.body,values.button,product && values.screenNote,product && ProductVisuals.metadata(values.screen)?.source,'meetezzy.com'].filter(Boolean).join(' ');
+  const source=hasExample?'Illustrative coaching example':ProductVisuals.metadata(values.screen)?.source;
+  image.alt = [values.label,values.headline,!byId('extra').hidden && values.before,values.body,values.button,product && values.screenNote,product && source,'meetezzy.com'].filter(Boolean).join(' ');
   image.src = canvas.toDataURL('image/png');
   if (error) {
     download.removeAttribute('href');
@@ -44,6 +63,9 @@ function render() {
 function loadTemplate() {
   current = picker.value;
   const post = drafts.get(current) || posts[current];
+  hasExample=!!post.example;
+  byId('exampleEditor').open=false;
+  for(const [key,id] of Object.entries(exampleFields)) byId(id).value=post.example?.[key] || '';
   for (const key of fields) byId(key).value = post[key] ?? (key==='label' ? post.title : key==='screen' ? 'strength' : key==='screenNote' ? ProductVisuals.metadata(post.screen || 'strength')?.description || '' : '');
   render();
 }
@@ -60,6 +82,7 @@ byId('screen').addEventListener('change',()=>{
 byId('screenUpload').onchange=async()=>{
   try{
     const id=await ProductVisuals.upload(byId('screenUpload').files[0]);
+    if(current!=='blank' || hasExample){screenMenu();return}
     screenMenu(id);byId('screenNote').value='';
     if(!ProductVisuals.layouts.includes(byId('layout').value))byId('layout').value='closeup';
     render();
@@ -71,7 +94,7 @@ const requested = window.frameElement?.dataset.post || new URLSearchParams(locat
 if (Object.hasOwn(posts,requested)) picker.value = requested;
 picker.addEventListener('change',loadTemplate);
 let pending;
-for (const id of [...fields,'format']) {
+for (const id of [...fields,...Object.values(exampleFields),'format']) {
   byId(id).addEventListener('input',()=>{
     cancelAnimationFrame(pending);
     pending = requestAnimationFrame(render);

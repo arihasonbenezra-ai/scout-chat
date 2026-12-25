@@ -61,3 +61,48 @@ test('screenshot-conditioned hooks use a base64 image without fetching an extern
   assert.equal(JSON.parse(content[1].text).illustrative,true);
   assert.equal(fetch.mock.callCount(),1);
 });
+
+test('recreation validates the request, keeps design choices local and validates every example',async t=>{
+  const previous=process.env.ANTHROPIC_API_KEY;
+  t.after(()=>{if(previous===undefined)delete process.env.ANTHROPIC_API_KEY;else process.env.ANTHROPIC_API_KEY=previous});
+  process.env.ANTHROPIC_API_KEY='test-key';
+  const original={brief:'Show how to explain an outcome',source:'Interview practice',screenshotContext:'Illustrative conversation',illustrative:true};
+  const concepts=['handoff','launch','budget'].map(word=>({
+    headline:'What happened after the '+word+'?',body:'Tell the interviewer what changed.',caption:'Here is an example.',
+    layout:'desktop',color:'ink',example:{question:'What changed?',answer:'I improved the '+word+'.',feedback:'Explain how.',other:'discard'}
+  }));
+  let request,ideas=concepts;
+  const provider=t.mock.method(globalThis,'fetch',async(url,options)=>{
+    request=JSON.parse(options.body);
+    return Response.json({content:[{type:'tool_use',name:'post_concepts',input:{ideas}}]});
+  });
+  for(const input of [{mode:'unknown'},{mode:'copy',source:''},{mode:'example',source:'x'.repeat(1801)}])
+    assert.equal((await send({...original,...input})).code,400);
+  assert.equal(provider.mock.callCount(),0);
+  for(const mode of ['copy','variation','example']){
+    const result=await send({...original,mode});
+    assert.equal(result.code,200);
+    assert.equal(request.tool_choice,undefined);
+    assert.equal(JSON.parse(request.messages[0].content).source,original.source);
+    const schema=request.tools[0].input_schema.properties.ideas.items;
+    assert.equal(schema.required.includes('example'),mode==='example');
+    assert.equal(result.data.ideas.length,3);
+    for(const item of result.data.ideas){
+      assert.ok(!('layout' in item || 'color' in item));
+      if(mode==='example')assert.deepEqual(Object.keys(item.example),['question','answer','feedback']);
+      else assert.ok(!('example' in item));
+    }
+  }
+  ideas=[{...concepts[0],headline:'The phone stopped ringing'},
+    {...concepts[1],headline:'At 6 a.m. on launch day'},concepts[2]];
+  const check=await send({...original,mode:'example'});
+  assert.deepEqual(check.data.ideas.map(i=>!!i.warning),[true,true,false]);
+  for(const invalid of [
+    {example:undefined},{example:{...concepts[0].example,answer:' '}},
+    {example:{...concepts[0].example,feedback:'x'.repeat(131)}},
+    {headline:concepts[1].headline},{example:concepts[1].example},{body:''},{caption:' '}
+  ]){
+    ideas=[{...concepts[0],...invalid},...concepts.slice(1)];
+    assert.equal((await send({...original,mode:'example'})).code,502);
+  }
+});

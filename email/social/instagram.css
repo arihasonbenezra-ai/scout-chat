@@ -51,12 +51,33 @@ dialog .igbar{justify-content:space-between;margin-bottom:0}
 #videoResult,#finalVideo{max-width:100%;object-fit:contain}
 #screenSource{font-size:12px;margin:8px 0 15px}
 #screenNote{font-size:14px}
-#hookGenerator{margin:16px 0;border:1px solid #e9e6e2;border-radius:12px;padding:16px;background:#faf3f0}
-#hookGenerator summary{cursor:pointer;font-weight:500}
-#hookGenerator label{margin-top:14px}
-.hook-idea{min-height:0;margin-top:14px;padding:16px;border:1px solid #e9e6e2;border-radius:10px;background:white}
-.hook-idea h3{font-size:18px;line-height:1.3;letter-spacing:-.03em;white-space:pre-wrap}
-.hook-idea p{margin:8px 0 12px;font-size:14px}
+#recreateTools{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:0 0 20px}
+#recreatePost{background:#faf3f0;border-color:#ebd6ce;color:#913b31}
+#recreatePost:hover{background:#f7e5df}
+#restorePost{border:none;padding-inline:4px;text-decoration:underline;text-underline-offset:3px}
+#pairedScreen,#aiSource{margin:0;font-size:13px;line-height:1.5}
+#pairedScreen:empty,#recreateStatus:empty,#hookIdeas:empty{display:none}
+#exampleEditor{margin:0 0 20px;padding:14px;border:1px solid #e9e6e2;border-radius:10px}
+#exampleEditor label{margin:14px 0 0}
+#recreateDialog{width:min(1060px,95vw);padding:clamp(16px,3vw,32px);max-height:92dvh;background:#fdfcfb}
+.recreate-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.recreate-heading h2{font-size:clamp(24px,3vw,32px);margin:0}
+.recreate-options{display:flex;gap:8px;margin-top:24px;flex-wrap:wrap}
+.recreate-options button[aria-pressed=true]{background:#252422;color:white;border-color:#252422}
+#modeDescription{margin:12px 0 20px}
+#aiSource{margin-top:10px}
+#recreateStatus{font-size:14px}
+.hook-idea .copy-warning{color:#87362c;background:#faf3f0;padding:10px;border-radius:8px}
+#hookIdeas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:18px}
+.hook-idea{min-width:0}
+.hook-idea canvas{display:block;width:100%;border:1px solid #e9e6e2;border-radius:10px}
+.hook-idea button{width:100%;margin-top:12px}
+.hook-idea p{font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:720px){
+  #hookIdeas{grid-template-columns:1fr;gap:32px}
+  .recreate-options{gap:5px}
+  .recreate-options button{font-size:13px;padding:10px 6px;flex:1}
+}
 .reddit-editor{max-width:none;margin-top:20px;align-items:start}
 .reddit-editor section{min-width:0}
 .reddit-option{border:1px solid #e9e6e2;border-radius:12px;padding:18px;margin:16px 0;background:#fff}

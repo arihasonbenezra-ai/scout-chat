@@ -105,11 +105,7 @@
         const open=node('button','Edit'), remove=node('button','Delete');
         open.onclick=()=>{
           if(!confirm('Open this draft and replace your current edits?')) return;
-          picker.value=draft.template;
-          $('format').value=draft.format;
-          drafts.set(draft.template,draft.values);
-          captions.set(draft.template,draft.caption);
-          picker.dispatchEvent(new Event('change'));
+          openPost(draft,draft.original);
           panel('create');
         };
         remove.onclick=()=>{
@@ -129,8 +125,7 @@
     if(!name) return;
     const saved=readDrafts();
     if(saved.some(item=>item.name===name) && !confirm('Replace this saved draft?')) return;
-    const item={id:crypto.randomUUID(),name,template:current,format:$('format').value,
-      values:drafts.get(current),caption:$('caption').value};
+    const item={id:crypto.randomUUID(),name,...snapshot(),original:originals.get(current)};
     localStorage.setItem(draftKey,JSON.stringify([item,...saved.filter(d=>d.name!==name)]));
     notice('Draft saved in this browser.');
   });
@@ -153,28 +148,33 @@
     $('caption').value=text.slice(0,2200);
     captions.set(current,$('caption').value);
   });
-  action('generateHooks',async()=>{
+  function snapshot(){
     render();
-    const screenId=$('screen').value;
-    const screen=ProductVisuals.metadata(screenId);
-    const {ideas}=await call('creativeHooks',{
-      brief:$('creativeBrief').value.trim() || $('headline').value.trim() || 'Show a useful moment in this product screenshot.',
-      screenshotContext:$('screenNote').value.trim() || screen?.description || '',
-      illustrative:screen?.illustrative!==false,image:ProductVisuals.thumbnail(screenId)
-    });
-    $('hookIdeas').replaceChildren();
-    for(const idea of ideas){
-      const card=node('article','');card.className='hook-idea';
-      const apply=node('button','Use this hook');
-      apply.onclick=()=>{
-        if($('screen').value!==screenId)return notice('The screenshot changed. Draft fresh hooks for this image.');
-        $('headline').value=idea.headline;$('body').value=idea.body;$('caption').value=idea.caption;
-        $('layout').value=idea.layout;captions.set(current,idea.caption);render();
-        notice('Hook applied. Review the screenshot and copy before publishing.');
-      };
-      card.append(node('h3',idea.headline),node('p',idea.body),apply);$('hookIdeas').append(card);
-    }
-  });
+    return {template:current,format:$('format').value,values:drafts.get(current),caption:$('caption').value};
+  }
+  function openPost(post,original){
+    const {template,values,caption,format}=post;
+    // Older drafts could pair any screenshot with a preset. Keep that work editable as a custom post.
+    const custom=values.screen && values.screen!==posts[template]?.screen && ProductVisuals.layouts.includes(values.layout);
+    const slug=custom || !Object.hasOwn(posts,template)?'blank':template;
+    picker.value=slug;
+    $('format').value=format;
+    drafts.set(slug,values);
+    captions.set(slug,caption);
+    if(original)originals.set(slug,original);
+    else originals.delete(slug);
+    picker.dispatchEvent(new Event('change'));
+  }
+  setupRecreation({call,snapshot,apply:(post,original,warning)=>{
+    openPost(post,originals.get(current) || original);
+    notice(warning || 'Version applied. Restore original brings back your starting post.');
+  }});
+  $('restorePost').onclick=()=>{
+    const original=originals.get(current);
+    if(!original || !confirm('Restore your original post and replace the current edits?'))return;
+    openPost(original);
+    notice('Original post restored.');
+  };
   $('review').onclick=()=>{
     render();
     if($('error').textContent || canvas.height===1920 || !account.id) return notice('Check the artwork and feed format.');

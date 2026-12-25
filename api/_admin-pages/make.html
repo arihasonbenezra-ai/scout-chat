@@ -9,7 +9,7 @@
   <base target="_top">
   <title>Post editor · Ezzy</title>
   <link rel="stylesheet" href="studio.css?v=9c624a25">
-  <link rel="stylesheet" href="instagram.css?v=3c780879">
+  <link rel="stylesheet" href="instagram.css?v=7f65b769">
 </head>
 <body>
   <header><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"></svg>Ezzy.</a>
@@ -34,6 +34,11 @@
     <section>
       <h1>Make a post</h1>
       <label>Template<select id="post"></select></label>
+      <div id="recreateTools">
+        <button id="recreatePost" aria-haspopup="dialog">Recreate with AI</button>
+        <button id="restorePost" hidden>Restore original</button>
+        <p id="pairedScreen"></p>
+      </div>
       <div class="row">
         <label>Format<select id="format">
           <option value="1350">Feed · 4:5</option><option value="1920">Story · 9:16</option><option value="1080">Square · 1:1</option>
@@ -53,17 +58,17 @@
           <option value="ink" id="inkBackground">Ink</option><option value="paper">Warm white</option><option value="blush">Blush</option><option value="coral">Coral</option>
         </select></label>
       </div>
-      <div id="screenControls">
+      <div id="screenControls" hidden>
         <label>Product screenshot<select id="screen"></select></label>
         <label>Upload your own mobile or web screenshot<input id="screenUpload" type="file" accept="image/png,image/jpeg,image/webp"></label>
         <p id="screenSource"></p>
         <label>What the screenshot shows<textarea id="screenNote" rows="3" maxlength="1200"></textarea></label>
       </div>
-      <details id="hookGenerator">
-        <summary>Find a stronger hook</summary>
-        <label>What should someone notice?<textarea id="creativeBrief" rows="3" maxlength="1200" placeholder="Show how a vague resume bullet hides the work someone actually owned."></textarea></label>
-        <button id="generateHooks">Draft three hooks</button>
-        <div id="hookIdeas" role="status"></div>
+      <details id="exampleEditor" hidden>
+        <summary>Edit illustrative conversation</summary>
+        <label>Ezzy’s question<textarea id="exampleQuestion" rows="2" maxlength="110"></textarea></label>
+        <label>Example reply<textarea id="exampleAnswer" rows="3" maxlength="145"></textarea></label>
+        <label>Ezzy’s feedback<textarea id="exampleFeedback" rows="3" maxlength="130"></textarea></label>
       </details>
       <label>Section label<input id="label" maxlength="40" placeholder="Optional"></label>
       <label>Headline<textarea id="headline" rows="2"></textarea></label>
@@ -86,6 +91,23 @@
       <p>On mobile, press and hold the preview to save it.</p>
     </section>
   </main>
+  <dialog id="recreateDialog" aria-labelledby="recreateTitle">
+    <div class="recreate-heading">
+      <h2 id="recreateTitle">Recreate with AI</h2>
+      <button id="closeRecreate">Close</button>
+    </div>
+    <div class="recreate-options" role="group" aria-label="What should change?">
+      <button data-mode="copy" aria-pressed="true">New copy</button>
+      <button data-mode="example" aria-pressed="false">New example</button>
+      <button data-mode="variation" aria-pressed="false">New variation</button>
+    </div>
+    <p id="modeDescription"></p>
+    <label>Creative direction (optional)<textarea id="creativeBrief" rows="2" maxlength="1200" placeholder="What should someone notice?"></textarea></label>
+    <button id="generateHooks" class="button">Generate 3 previews</button>
+    <p id="aiSource"></p>
+    <p id="recreateStatus" role="status"></p>
+    <div id="hookIdeas"></div>
+  </dialog>
   <section id="video" class="panel" hidden>
     <div class="editor video-editor">
       <section>
@@ -190,12 +212,13 @@
     <div class="igbar"><button id="cancelPost">Back to editing</button><button class="button" id="publish">Publish now</button></div>
   </dialog>
   <script src="../../js/face.js"></script>
-  <script src="product-visuals.js?v=a2d54694"></script>
-  <script src="draw-product-post.js?v=98b0e5b8"></script>
+  <script src="product-visuals.js?v=0b650703"></script>
+  <script src="draw-product-post.js?v=2b098ef3"></script>
   <script src="posts.js?v=42587241"></script>
   <script src="draw.js?v=ca2ce49f"></script>
-  <script src="editor.js?v=960cb6ce"></script>
-  <script src="instagram.js?v=c6d1c735"></script>
+  <script src="editor.js?v=8fedadd2"></script>
+  <script src="recreate.js?v=6fa602d7"></script>
+  <script src="instagram.js?v=f3f43577"></script>
   <script src="reddit.js?v=816e10c2"></script>
   <script type="module" src="video-editor.js?v=ad91abea"></script>
 </body>

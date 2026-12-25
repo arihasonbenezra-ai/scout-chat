@@ -60,13 +60,35 @@ Only one audio/video element can play at a time in Social Studio. Preview, expor
 
 Captions, hashtags and performance recommendations use `claude-sonnet-5-5` with a 650-token output limit. Video scene copy is still editable template content. Email Studio has its own separate model configuration. Changing the text model does not generate audio or publish posts.
 
-## Screenshot graphics and hooks
+## Post templates and Recreate with AI
 
 New starter posts use browser captures of the marketing site's illustrative coaching conversations. Four screen sets cover strengths, resume rewrites, job fit and interview follow-ups. Each has mobile, web and detail captures. Eleven starter templates offer close-up, phone, desktop and paired-device compositions across feed, square and Story sizes. Existing saved portrait drafts remain editable. Video scenes support the same screenshots and layouts.
 
-Upload a PNG, JPEG or WebP screenshot in Create or a video scene to use your own product view. Uploads stay in this browser's IndexedDB and are embedded in exported artwork; they are not automatically uploaded to the server. Keep the browser's saved screenshots when restoring drafts that reference them. The starter captures visibly say “Illustrative coaching example.”
+Presets keep their matching screenshot when you change layout, format or background. In Create, choose **From scratch** to pick another screenshot or upload a PNG, JPEG or WebP. Older drafts with a custom screenshot open under From scratch so you can keep editing them. Video scenes still have their own screenshot selector. Uploads stay in this browser’s IndexedDB. Keep them when restoring drafts that use them.
 
-“Draft three hooks” sends the selected screenshot thumbnail, description and brief to Sonnet 5.5 only when clicked. It returns three editable headlines, supporting copy and captions. Choosing a hook applies that copy and its layout. Review the example and copy before publishing. This action does not generate narration or publish anything.
+Choose **Recreate with AI** on a product layout, add an optional direction and select **Generate 3 previews**. Each request sends the artwork text, direction, and screenshot description and thumbnail to Sonnet 5.5. For a generated chat it sends the conversation text in place of the image. The three options render locally at the selected export size.
+
+- **New copy** keeps the design and source image. It drafts three headlines with supporting text and captions.
+- **New example** keeps the topic and design. Each version has a fresh, fictional question, reply and coaching note with matching copy. Edit those lines under **Edit illustrative conversation**. Exports label the conversation as illustrative.
+- **New variation** keeps the original example and tries three different layouts, backgrounds and sets of copy.
+
+Only choosing a preview changes the editor. **Restore original** recovers the design, copy and caption from before the first recreation. Saving a draft also stores that original. Check every claim against the exchange, including quantities and outcomes. The editor flags some unsupported numbers and absolute claims. Generating and selecting previews do not schedule or publish content.
+
+## Weekly Instagram plan
+
+Focus the first month on getting people to try a first chat. Use one illustrative work story per week. Start with shift handoffs, then explore a job title mismatch, individual contributions to a team project and results without numbers.
+
+| Day | Format | Purpose |
+| --- | --- | --- |
+| Monday | Feed | Show one line from a job search that deserves a second look. |
+| Tuesday | Story poll | Ask which detail people want to know. |
+| Wednesday | Short Reel | Show the starting point, Ezzy’s question and a stronger answer. |
+| Thursday | Story Q&A | Let people try the follow-up, then show the example reply. |
+| Friday | Feed | Share the coaching exchange with a prompt readers can paste into Ezzy. |
+| Saturday | Replies | Collect questions without repeating private details. |
+| Sunday | Review | Check the previous week and plan the next story. |
+
+Track attributable first chats if available. Profile visits per 1,000 accounts reached can provide a directional signal when comparing posts over the same seven days. Stories are download-only in Studio. Add polls and questions in Instagram.
 
 To refresh the public marketing captures, run `scripts/capture-social-screens.cjs` with `playwright-core` available and `CHROME_PATH` pointing to Chrome. To rebuild all 33 PNGs and the ZIP, run `scripts/render-social-posts.cjs` with the same browser setup. It checks that every template fits all three formats. Update asset query versions in the protected HTML when replacing scripts, PNGs or the bundle.
 

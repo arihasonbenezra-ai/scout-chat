@@ -85,6 +85,7 @@ test('Video Studio renders real H.264 MP4s, preserves uploaded speech, and saves
 
 
       d.querySelector('[data-panel="create"]').click();
+      d.getElementById('recreatePost').click();
       d.getElementById('generateHooks').click();
       for(let i=0;i<100 && d.querySelectorAll('.hook-idea').length!==3;i++)await new Promise(resolve=>setTimeout(resolve,10));
       if(d.querySelectorAll('.hook-idea').length!==3)throw Error('Hook choices did not render');

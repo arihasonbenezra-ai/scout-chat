@@ -71,9 +71,49 @@
     }
     photo(ctx,img,bounds.x,bounds.y,bounds.w,bounds.h,6);
   }
-  function draw(ctx,{layout,screen='strength',x,y,width,height}){
-    const record=records.get(screen);
+  // Keep generated chats as text in drafts. Redraw at the right width for each device.
+  function chatImage(example,narrow){
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+    const width=canvas.width=narrow?620:960,pad=40,size=narrow?30:36,line=Math.round(size*1.34);
+    const font='400 '+size+'px Geist,Arial,sans-serif';
+    ctx.font=font;
+    function wrap(value,limit){
+      const lines=[];
+      for(const word of value.trim().split(/\s+/)){
+        const last=lines.at(-1);
+        if(ctx.measureText(word).width>limit)throw Error('Shorten the long word in the example.');
+        if(last && ctx.measureText(last+' '+word).width<=limit)lines[lines.length-1]+=' '+word;
+        else lines.push(word);
+      }
+      return lines;
+    }
+    const inset=narrow?44:92;
+    const question=wrap(example.question,width-2*pad);
+    const answer=wrap(example.answer,width-2*pad-inset-48);
+    const feedback=wrap(example.feedback,width-2*pad);
+    canvas.height=2*pad+72+line*(question.length+answer.length+feedback.length)+100;
+    ctx.fillStyle='white';ctx.fillRect(0,0,width,canvas.height);
+    ctx.textBaseline='top';ctx.fillStyle='#252422';ctx.font='600 40px Geist,Arial,sans-serif';
+    ctx.fillText('Ezzy.',pad,pad);
+    let top=pad+72;
+    function write(lines,x){
+      ctx.fillStyle='#252422';ctx.font=font;
+      for(const row of lines){ctx.fillText(row,x,top);top+=line}
+    }
+    write(question,pad);
+    top+=28;
+    round(ctx,pad+inset,top,width-2*pad-inset,line*answer.length+44,18,'#faf1ed');
+    top+=22;write(answer,pad+inset+24);top+=50;
+    write(feedback,pad);
+    return canvas;
+  }
+  function draw(ctx,{layout,screen='strength',example,x,y,width,height}){
+    const record=example?{illustrative:true,images:{}}:records.get(screen);
     if(!record)throw Error('Choose a product screenshot.');
+    if(example){
+      record.images.detail=record.images.web=chatImage(example,false);
+      record.images.mobile=chatImage(example,true);
+    }
     const mobile=record.images.mobile,web=record.images.web,detail=record.images.detail;
     if(!mobile || !web || !detail)throw Error('Loading the product screenshot. Try again in a moment.');
     ctx.save();

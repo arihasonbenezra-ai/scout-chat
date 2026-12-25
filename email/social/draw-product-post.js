@@ -37,7 +37,7 @@ function drawProductPost(canvas,post){
     const copyY=top+145+title.height+20;copy.draw(pad,copyY,coral?foreground:muted);
     const imageY=copyY+copy.height+35,imageHeight=bottom-imageY-82;
     if(imageHeight<210)throw Error('Shorten the copy to leave space for the screenshot.');
-    const source=window.ProductVisuals.draw(ctx,{layout:post.layout,screen:post.screen || 'strength',
+    const source=window.ProductVisuals.draw(ctx,{layout:post.layout,screen:post.screen || 'strength',example:post.example,
       x:pad,y:imageY,width:928,height:imageHeight});
     text(source,pad,bottom-49,24,muted,400);
     ctx.strokeStyle=ink?'#57524c':coral?'#c85246':'#e9e6e2';ctx.lineWidth=2;
