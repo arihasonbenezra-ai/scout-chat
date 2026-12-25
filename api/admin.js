@@ -40,7 +40,7 @@ export default async function handler(req, res) {
   if (action === 'instagram' && req.body.op==='creativeHooks') return socialHooks(req.body,res);
   if (action === 'instagram' && ['videoVoices','videoVoiceover'].includes(req.body.op)) return videoVoice(req.body,res);
   if (action === 'instagram' && !['cron','scheduleCron'].includes(req.body.op)) return instagram(req.body,req.headers['x-admin-session'],res);
-  if (action === 'draftEmail') return draftEmail(req.body.prompt, res);
+  if (action === 'draftEmail') return draftEmail(req.body.prompt, res, req.body.booking===true);
   if (action === 'session') return res.status(200).json({ ok: true, expiresAt });
   if (action !== 'tool' || !pages.has(tool)) return res.status(400).json({ error: 'Unknown admin tool' });
   try {

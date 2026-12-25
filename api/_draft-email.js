@@ -7,7 +7,7 @@ const properties = {
   link: {type:'string'}
 };
 
-export default async function draftEmail(prompt, res) {
+export default async function draftEmail(prompt, res, booking=false) {
   if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 2000) {
     return res.status(400).json({error:'Describe the email in 1–2,000 characters.'});
   }
@@ -20,7 +20,7 @@ export default async function draftEmail(prompt, res) {
       headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01'},
       body:JSON.stringify({
         model:'claude-haiku-5-5', max_tokens:1400,
-        system:`Draft a short email from Ari, founder of Ezzy, a personal AI career coach built by recruiters and hiring managers. Use a warm, direct, conversational voice. No hype, invented facts, HTML or Markdown. Use a short subject and headline. Write the body in short paragraphs separated by blank lines, including a greeting with [FIRST NAME] and a sign-off. Choose art for the tone. Only include a button and link together for an exact HTTPS URL supplied by the user. Otherwise return empty strings for both and use a reply request if appropriate.`,
+        system:`Draft a short email from Ari, founder of Ezzy, a personal AI career coach. Use a warm, direct, conversational voice. No hype, invented facts, HTML or Markdown. Use a short subject and headline. Write the body in short paragraphs separated by blank lines, including a greeting with [FIRST NAME] and a sign-off. Choose art for the tone. Only include a button and link together for an exact HTTPS URL supplied by the user. Otherwise return empty strings for both and use a reply request if appropriate.${booking?' Studio will add a separate 30-minute scheduling button. Invite the recipient to choose a time using the button below. Do not print or invent a booking URL, use a placeholder, or ask them to reply with availability.':''}`,
         messages:[{role:'user',content:prompt}],
         tools:[{name:'draft_email',description:'Return the editable email draft.',input_schema:{
           type:'object',properties,required:Object.keys(properties),additionalProperties:false

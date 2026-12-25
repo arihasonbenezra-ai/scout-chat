@@ -37,6 +37,10 @@ a{color:var(--link)}
 #status:empty{display:none}
 #saveRow{border-top:1px solid var(--line);margin-top:20px;padding-top:16px}
 #delete{color:var(--link)}
+.booking{margin-top:14px;padding:12px 14px;border:1px solid var(--border);border-radius:10px}
+.booking label{margin:0;display:flex;align-items:center;gap:9px}
+.booking input{margin:0;width:17px;height:17px;accent-color:var(--ink);cursor:pointer}
+.booking small{display:block;margin:4px 0 0 26px}
 #library{width:min(265px,100%);margin:0}
 @media(max-width:800px){.grid{grid-template-columns:100%}section{padding:16px}input,textarea,select{font-size:16px}#preview{position:static}main{margin-top:14px}}
 </style>
@@ -56,9 +60,13 @@ a{color:var(--link)}
 <div class="row between"><h2 id="title">One-off email</h2><button id="delete" hidden>Delete template</button></div>
 <details id="generator">
 <summary>Draft with AI</summary>
-<textarea id="prompt" rows="4" maxlength="2000" aria-label="Describe your email" placeholder="Invite 10 recruiters to beta test Ezzy and share honest feedback. Include a link if you want a button."></textarea>
-<button class="primary" id="generate">Generate draft</button>
+<textarea id="prompt" rows="4" maxlength="2000" aria-label="Describe your email" placeholder="Invite someone to a 30-minute walkthrough of Ezzy and ask for feedback."></textarea>
 </details>
+<div class="booking">
+<label><input id="booking" type="checkbox">Include calendar scheduling button</label>
+<small>Pick a 30-minute slot · <a id="bookingPreview" target="_blank" rel="noopener noreferrer">View booking page ↗</a></small>
+</div>
+<button class="primary" id="generate" hidden style="margin-top:12px">Generate draft</button>
 <label>Subject<input id="subject" placeholder="What’s this about?"></label>
 <label>Headline <small>Optional</small><input id="headline" placeholder="A short opening line"></label>
 <label>First name <small>Optional · left out of saved templates</small><input id="first" autocomplete="off" placeholder="Defaults to there"></label>
@@ -89,10 +97,13 @@ a{color:var(--link)}
 const $ = id => document.getElementById(id);
 const fields = ['subject','headline','body','art','button','link'];
 const storageKey = 'ezzy_admin_email_templates_v1';
+const bookingText='Pick a 30-minute slot',bookingURL='https://calendar.app.google/UCjN1FW1QhG6Qn869';
+$('bookingPreview').href=bookingURL;
+$('generator').ontoggle=()=>{$('generate').hidden=!$('generator').open};
 const starters = [
   ['Walkthrough invitation','Would you try Ezzy and give me your honest feedback?','Help shape the future of Ezzy',
    'I’m Ari, the founder of Ezzy. Could I borrow 30 minutes of your time? I’d love to see how you’d use Ezzy in your job search and hear what you’d change.\n\nBring your resume and a job posting if you have one. If none of the times work, reply with a time that does.',
-   'Pick a 30-minute slot','https://calendar.app.google/UCjN1FW1QhG6Qn869'],
+   bookingText,bookingURL],
   ['Welcome to Ezzy','Welcome to Ezzy, [FIRST NAME]','Let’s start with one job',
    'Bring a job posting that caught your eye. Ask Ezzy which parts of your experience match the role and where your resume could tell a clearer story.',
    'Meet Ezzy','https://app.meetezzy.com'],
@@ -111,7 +122,7 @@ const starters = [
 ].map(([name,subject,headline,message,button='',link=''])=>({
   name,subject,headline,button,link,art:'encouraging',body:'Hi [FIRST NAME],\n\n'+message+'\n\nThanks,\nAri'
 }));
-let timer, dirty=false, revision=0, selected='', saved=[];
+let timer, calendarInFields=false, dirty=false, revision=0, selected='', saved=[];
 function notice(message){
   clearTimeout(timer);
   $('status').textContent=message;
@@ -138,6 +149,8 @@ function menu(){
 function loadDraft(draft={},id=''){
   selected=id;
   for(const k of fields) $(k).value=draft[k] || (k==='art'?'none':'');
+  calendarInFields=safeLink()===bookingURL;
+  $('booking').checked=draft.booking===true || calendarInFields;
   $('first').value='';
   $('title').textContent=draft.name || 'One-off email';
   $('generator').open=false;
@@ -174,7 +187,7 @@ $('save').onclick=()=>{
   if(!name) return;
   const existing=saved.find(item=>item.name===name);
   if(existing && !confirm('Replace “'+name+'”?')) return;
-  const item={name};
+  const item={name,booking:$('booking').checked};
   for(const k of fields) item[k]=$(k).value;
   if(!persist([item,...saved.filter(entry=>entry!==existing)])) return;
   selected='saved0';
@@ -197,18 +210,24 @@ $('generate').onclick=async()=>{
   const prompt=$('prompt').value.trim();
   if(!prompt) return notice('Describe the email you want first.');
   if(!replaceDraft()) return;
-  const run=revision;
+  const run=revision,booking=$('booking').checked;
+  const label=safeLink()===bookingURL?$('button').value.trim():'';
   $('generate').disabled=true;
   $('generate').textContent='Drafting…';
   try {
     const response=await fetch('/api/admin',{
       method:'POST',headers:{'Content-Type':'application/json','x-admin-session':localStorage.getItem('ezzy_admin_session') || ''},
-      body:JSON.stringify({action:'draftEmail',prompt})
+      body:JSON.stringify({action:'draftEmail',prompt,booking})
     });
     const result=await response.json();
     if(!response.ok) return notice(result.error || 'Try again.');
     if(revision!==run) return notice('Your draft changed. Generate again when ready.');
-    loadDraft(result.draft);
+    const draft=result.draft;
+    if(booking && (!draft.link || draft.link===bookingURL)){
+      draft.button=label || bookingText;
+      draft.link=bookingURL;
+    }
+    loadDraft({...draft,booking});
     dirty=true;
     $('prompt').value=prompt;
     notice('Draft ready. Review the copy and links before using it.');
@@ -228,6 +247,19 @@ function safeLink(){
   }catch{}
   return '';
 }
+$('booking').onchange=()=>{
+  const enabled=$('booking').checked;
+  if(enabled && !$('button').value.trim() && !$('link').value.trim()){
+    $('button').value=bookingText;
+    $('link').value=bookingURL;
+  }else if(!enabled && safeLink()===bookingURL){
+    $('button').value=$('link').value='';
+  }
+  calendarInFields=safeLink()===bookingURL;
+  if($('body').value.trim())dirty=true;
+  revision++;
+  render();
+};
 function validButton(){
   return personalized('button') ? !!safeLink() : !$('link').value.trim();
 }
@@ -243,12 +275,23 @@ function render(){
   for(const paragraph of body.split(/\n\n+/)){
     if(paragraph) html+='<p style="margin:18px 0;color:#514e4b">'+escapeText(paragraph).replaceAll('\n','<br>')+'</p>';
   }
-  if(button && link) html+='<a style="display:inline-block;padding:12px 20px;background:#252422;color:white;text-decoration:none;border-radius:7px" href="'+escapeText(link)+'">'+escapeText(button)+' →</a>';
+  const actions=[];
+  if(button && link)actions.push([button,link]);
+  if($('booking').checked && link!==bookingURL)actions.push([bookingText,bookingURL]);
+  for(const [button,link] of actions) html+='<a style="display:inline-block;margin:0 10px 10px 0;padding:12px 20px;background:#252422;color:white;text-decoration:none;border-radius:7px" href="'+escapeText(link)+'">'+escapeText(button)+' →</a>';
   $('email').innerHTML=html+'</td></tr></table>';
-  return [headline,body,button && link ? button+' → '+link:''].filter(Boolean).join('\n\n');
+  return [headline,body,...actions.map(([text,url])=>text+' → '+url)].filter(Boolean).join('\n\n');
 }
 for(const key of [...fields,'first','prompt']){
-  $(key).oninput=()=>{revision++;if(key!=='prompt'){dirty=true;render()}};
+  $(key).oninput=()=>{
+    revision++;
+    if(key==='link'){
+      const isCalendar=safeLink()===bookingURL;
+      if(calendarInFields || isCalendar)$('booking').checked=isCalendar;
+      calendarInFields=isCalendar;
+    }
+    if(key!=='prompt'){dirty=true;render()}
+  };
 }
 $('email').onclick=e=>e.preventDefault();
 function selectCopy(id){
