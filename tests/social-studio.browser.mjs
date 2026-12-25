@@ -265,6 +265,14 @@ setTimeout(async()=>{
     tab('planner');
     await waitFor(()=>rows().length===5,'Week reload');
     if(document.documentElement.scrollWidth>innerWidth)throw Error('Planner overflow');
+    click(rows()[0],'Remove');
+    await waitFor(()=>rows().length===4,'Remove to recovery');
+    await el('openTrash').onclick();
+    const removed=document.querySelector('#trashList .entry');
+    if(!removed?.textContent.includes('Edited first scene'))throw Error('Missing deleted draft');
+    click(removed,'Restore');
+    await waitFor(()=>rows().length===5 && rows()[0].textContent.includes('Edited first scene'),'Restore to original Monday');
+    if(window.queued.length!==2)throw Error('Restore affected publishing');
     window.failSchedule=false;
     window.EzzyVideo.renderPlanned=async()=>new Blob(['test'],{type:'video/mp4'});
     await el('reviewWeek').onclick();

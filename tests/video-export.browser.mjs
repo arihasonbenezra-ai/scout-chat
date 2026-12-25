@@ -180,6 +180,38 @@ test('Video Studio renders real H.264 MP4s, preserves uploaded speech, and saves
       assert.equal(streams.some(s=>s.codec_name==='aac'),name==='narrated');
       console.log(name+' MP4 verified');
     }
+    const expectedWeek=await evaluate(`(async()=>{
+      const w=document.querySelector('iframe').contentWindow,d=w.document;
+      d.querySelector('[data-panel="planner"]').click();
+      await d.getElementById('nextWeek').onclick();
+      const week=d.getElementById('weekDate').value;
+      const spoken=d.querySelectorAll('#videoScenes textarea')[2];
+      spoken.value='New script after the recording';spoken.dispatchEvent(new Event('input'));
+      for(let i=0;i<100&&!d.getElementById('recoveryStatus').textContent.includes('saved');i++)await new Promise(r=>setTimeout(r,20));
+      if(!d.getElementById('recoveryStatus').textContent.includes('saved'))throw Error('Recovery write failed');
+      return week;
+    })()`);
+    await send('Page.reload',{ignoreCache:true});
+    await pause(350);
+    for(let i=0;i<100;i++){
+      if(await evaluate('!!document.querySelector("iframe")?.contentWindow.EzzyVideo'))break;
+      await pause(50);
+    }
+    const recovery=await evaluate(`(async()=>{
+      const w=document.querySelector('iframe').contentWindow,d=w.document;
+      d.querySelector('[data-panel="planner"]').click();
+      await d.getElementById('recoverPlanner').onclick();
+      const take=[...d.querySelectorAll('#recoverList section')].find(row=>row.textContent.includes('Includes narration'));
+      if(!take)throw Error('Narration backup missing after refresh');
+      await take.querySelector('button').onclick();
+      const record=w.EzzyVideo.snapshotReel();
+      const original=await (await fetch('/email/social/src/mock-voice.mp3')).arrayBuffer();
+      const audio=new Uint8Array(record.voice.bytes),source=new Uint8Array(original);
+      if(audio.length!==source.length || !audio.every((b,i)=>source[i]===b))throw Error('Restored audio changed');
+      if(!d.getElementById('videoContext').hidden)throw Error('Recovery must open a separate copy');
+      return d.getElementById('weekDate').value;
+    })()`);
+    assert.equal(recovery,expectedWeek);
     const screenshot=await send('Page.captureScreenshot',{format:'png'});
     writeFileSync(join(tmpdir(),'ezzy-video-editor.png'),Buffer.from(screenshot.result.data,'base64'));
   }finally{

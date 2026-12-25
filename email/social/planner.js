@@ -18,6 +18,11 @@ function setupPlanner({panel,call,notice,snapshot,openPost,account}){
   const headline=p=>p.scenes?p.scenes[0].headline:p.values.headline;
   const fresh=(post,at,note='')=>({key:uid(),revision:0,post,at,note});
   let start=monday(date(new Date())),week=[],templates=[],generation=0,dbPromise;
+  const weekKey='ezzy_planner_week';
+  try{
+    const requested=new URL(parent.location.href).searchParams.get('week') || localStorage.getItem(weekKey);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(requested))start=monday(requested);
+  }catch{/* Keep the current week if browser preferences are unavailable. */}
   function db(){
     if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{
       const req=indexedDB.open('ezzy_social_planner',1);
@@ -46,8 +51,8 @@ function setupPlanner({panel,call,notice,snapshot,openPost,account}){
         const request=store.get(item.key);
         request.onsuccess=()=>{
           if((request.result?.revision??0)!==item.revision){conflict=true;tx.abort();return}
-          if(remove)store.delete(item.key);
-          else store.put({...item,period:item.at?monday(item.at.slice(0,10)):'templates',revision:item.revision+1});
+          const removedAt=remove?Date.now():null;
+          store.put({...item,removedAt,period:remove?'removed':item.at?monday(item.at.slice(0,10)):'templates',revision:item.revision+1});
         };
       }
     });
@@ -68,6 +73,7 @@ function setupPlanner({panel,call,notice,snapshot,openPost,account}){
   }
   const contexts={};
   function context(type,item){
+    if(type==='video')recoveredAt='';
     contexts[type]=item;
     const bar=$(type+'Context');bar.hidden=!item;
     $(type+'Plan').textContent=item?.at?'Add another copy':'Add to plan';
@@ -94,6 +100,11 @@ function setupPlanner({panel,call,notice,snapshot,openPost,account}){
     context(type,null);
     $('launchHint').textContent='';
   }
+  let recoveredAt='';
+  document.addEventListener('reel-recovered',event=>{
+    clearEditor('video');recoveredAt=event.detail.at||'';panel('video');
+    notice('Recovery copy open. Choose Add to plan to save this version to your calendar.');
+  });
   const capture=type=>type==='video'?window.EzzyVideo.snapshotReel():structuredClone(snapshot());
   for(const type of ['create','video']){
     $(type+'Plan').onclick=guard(()=>form('add',null,capture(type)));
@@ -177,6 +188,25 @@ function setupPlanner({panel,call,notice,snapshot,openPost,account}){
     }
     return row;
   }
+  $('trashClose').onclick=()=>$('trashDialog').close();
+  $('openTrash').onclick=guard(async()=>{
+    const removed=await records('removed'),list=$('trashList');
+    list.textContent=removed.length?'':'No removed items in this browser.';
+    for(const item of removed.sort((a,b)=>b.removedAt-a.removedAt)){
+      const row=node('div');row.className='entry';
+      const detail=item.at?when(item.at)+' · '+headline(item.post):item.name;
+      row.append(node('span',detail),button('Restore',async()=>{
+        try{
+          await save([item]);
+          $('trashDialog').close();
+          if(item.at)start=monday(item.at.slice(0,10));
+          await refresh();notice('Restored. Nothing was scheduled.');
+        }catch(error){row.append(node('small',error.message))}
+      }));
+      list.append(row);
+    }
+    $('trashDialog').showModal();
+  });
   async function drawWeek(){
     const request=++generation;
     $('weekDays').replaceChildren();$('myTemplates').replaceChildren();
@@ -199,6 +229,7 @@ function setupPlanner({panel,call,notice,snapshot,openPost,account}){
     week=items.sort((a,b)=>a.at.localeCompare(b.at));
     templates=library.sort((a,b)=>a.name.localeCompare(b.name));
     savedMenus(templates);
+    try{localStorage.setItem(weekKey,start)}catch{/* Calendar still works without preferences. */}
     $('weekDate').value=start;
     const pretty=day=>new Date(day+'T12:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
     $('weekRange').textContent=pretty(start)+' – '+pretty(shift(start,6));
@@ -256,7 +287,7 @@ function setupPlanner({panel,call,notice,snapshot,openPost,account}){
     $('planTimeLabel').hidden=template;
     $('planTimeLabel').firstChild.data=copy?'Choose a date in the destination week':'Local date and time';
     const time=$('planTime');time.type=copy?'date':'datetime-local';time.required=!template;
-    time.value=copy?shift(start,7):item?.at||(day?day+'T10:00':local(new Date(Date.now()+3600000)));
+    time.value=copy?shift(start,7):item?.at||(post?.scenes && recoveredAt)||(day?day+'T10:00':local(new Date(Date.now()+3600000)));
     $('planNoteLabel').hidden=template||copy;
     $('planNote').value=item?.note||'';$('planError').textContent='';
     $('planSubmit').textContent=copy?'Copy week':choose?'Add & edit':'Save';

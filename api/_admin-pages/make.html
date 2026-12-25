@@ -42,6 +42,7 @@
       <button id="copyWeek">Copy week</button>
       <button id="reviewWeek" class="button">Review &amp; schedule</button>
     </div>
+    <div class="igbar"><button id="recoverPlanner">Recover Reel edits</button><button id="openTrash">Recently removed</button></div>
     <p id="weekSummary"></p>
     <div id="weekDays"></div>
     <p class="plannerHelp">Your plans and templates stay in this browser. Scheduled posts run on Ezzy’s server. Share Stories manually in Instagram.</p>
@@ -53,6 +54,16 @@
     <p>Use “Save as template” in Create or Video. Edit a saved template here. Existing plans keep their own copy.</p>
     <div id="myTemplates"></div>
   </section>
+  <dialog id="recoverDialog" aria-labelledby="recoverTitle">
+    <h2 id="recoverTitle">Reel recovery</h2>
+    <p>Open a copy, then choose Add to plan. Existing posts and schedules stay unchanged. Copies are stored in this browser only.</p>
+    <button id="recoverClose">Close</button><div id="recoverList"></div>
+  </dialog>
+  <dialog id="trashDialog" aria-labelledby="trashTitle">
+    <h2 id="trashTitle">Recently removed</h2>
+    <p>Restoring returns a draft to its week or a template to My templates. Nothing will be scheduled.</p>
+    <button id="trashClose">Close</button><div id="trashList"></div>
+  </dialog>
   <dialog id="planDialog" aria-labelledby="planTitle">
     <h2 id="planTitle">Add to plan</h2>
     <form id="planForm">
@@ -177,7 +188,8 @@
       <div id="videoContext" class="igbar" hidden><strong></strong><label id="videoDateLabel" hidden>Local date and time<input type="datetime-local" id="videoDate"></label><button id="videoUpdate">Save changes</button><button id="videoDetach">Work on a copy</button></div>
 
         <label>Starting point<select id="videoTemplate"></select></label>
-        <div class="igbar"><button id="videoSave">Save video draft</button><button id="videoDelete" hidden>Delete draft</button></div>
+        <div class="igbar"><button id="videoSave">Save video draft</button><button id="recoverVideo">Recover Reel edits</button><button id="videoDelete" hidden>Delete draft</button></div>
+        <p id="recoveryStatus" role="status"></p>
         <button id="editScript">Edit full voiceover</button>
         <dialog id="scriptDialog" aria-labelledby="scriptTitle">
           <h2 id="scriptTitle">Full voiceover</h2>
@@ -293,9 +305,9 @@
   <script src="launch.js?v=1"></script>
   <script src="editor.js?v=planner1"></script>
   <script src="recreate.js?v=6fa602d7"></script>
-  <script src="planner.js?v=reel2"></script>
+  <script src="planner.js?v=recovery1"></script>
   <script src="instagram.js?v=planner1"></script>
   <script src="reddit.js?v=816e10c2"></script>
-  <script type="module" src="video-editor.js?v=flow3"></script>
+  <script type="module" src="video-editor.js?v=recovery1"></script>
 </body>
 </html>

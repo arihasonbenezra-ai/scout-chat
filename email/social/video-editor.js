@@ -1,3 +1,4 @@
+import {reelRecovery} from './reel-recovery.js?v=1';
 import {videoTemplates as presets,cleanScenes} from './video-templates.js?v=d530a450';
 import {drawVideoFrame,timeline,renderMp4} from './video-render.js?v=ce1a15d5';
 
@@ -35,15 +36,25 @@ function paint(){
     $('videoSeek').max=timing.duration;$('videoSeek').value=position;
   }catch(error){message(error.message)}
 }
-function invalidate(){
+const recovery=reelRecovery({status:$('recoveryStatus'),open:async record=>{
+  if(!await loadReel(record.post))return false;
+  document.dispatchEvent(new CustomEvent('reel-recovered',{detail:{at:record.at}}));
+  return true;
+}});
+function checkpoint(){
+  if(!busy)recovery.save(snapshotReel(),$('videoDate').value);
+}
+function invalidate(edited=true){
   version++;dirty=true;playback.pauseAll();rendered=null;
   $('videoResult').removeAttribute('src');$('videoResult').load();
   if(outputUrl){URL.revokeObjectURL(outputUrl);outputUrl=null}$('videoReview').disabled=true;
   $('videoDownload').hidden=$('videoResult').hidden=true;
   if(voice && voice.key!==spokenKey())clearVoice();
+  if(edited)checkpoint();
   position=0;paint();
 }
 function clearVoice(){
+  if(voice)recovery.begin();
   voice=null;if(voiceUrl)URL.revokeObjectURL(voiceUrl);voiceUrl=null;
   $('videoNarration').removeAttribute('src');$('videoNarration').hidden=$('videoClearVoice').hidden=$('videoDownloadNarration').hidden=true;
   $('videoDownloadNarration').removeAttribute('href');
@@ -54,9 +65,10 @@ async function decode(bytes){
   try{return await context.decodeAudioData(bytes.slice(0))}
   finally{await context.close()}
 }
-async function attachVoice(record){
+async function attachVoice(record,takeId){
   const audioBuffer=await decode(record.bytes);
   if(audioBuffer.duration>60)throw Error('Use narration under sixty seconds.');
+  recovery.begin(takeId);
   voice={...record,source:record.source || (typeof record.type==='string'?'upload':'elevenlabs'),duration:Math.max(record.duration,audioBuffer.duration),audioBuffer};
   if(voiceUrl)URL.revokeObjectURL(voiceUrl);
   voiceUrl=URL.createObjectURL(new Blob([record.bytes],{type:record.type || 'audio/mpeg'}));
@@ -184,10 +196,15 @@ $('videoGenerateVoice').onclick=async()=>{
   button.disabled=$('videoVoice').disabled=true;button.textContent='Generating narration…';playback.pauseAll();
   try{
     cleanScenes(scenes);
+    const original=snapshotReel(),at=$('videoDate').value;
     const result=await call('videoVoiceover',{voiceId:selectedVoice,lines:scenes.map(s=>s.spoken)});
-    if(key!==spokenKey())throw Error('The scenes changed during generation. Restore the spoken script before using this take.');
     const bytes=Uint8Array.from(atob(result.audio),c=>c.charCodeAt(0)).buffer;
-    await attachVoice({bytes,key:spokenKey(),cues:result.cues,duration:result.duration,source:'elevenlabs',settingsVersion:result.settingsVersion,voiceId:result.voiceId});
+    const recording={bytes,key,cues:result.cues,duration:result.duration,source:'elevenlabs',settingsVersion:result.settingsVersion,voiceId:result.voiceId};
+    // Preserve the paid response before attempting playback, even if the user switched drafts.
+    const takeId=crypto.randomUUID();
+    const kept=await recovery.save({...original,voice:recording},at,takeId);
+    if(key!==spokenKey())throw Error(kept?'The script changed. Find this take in Recover Reel edits.':'The script changed and recovery storage failed. Check ElevenLabs history.');
+    await attachVoice(recording,takeId);
     invalidate();$('voiceStatus').textContent='Narration ready. Listen and preview before exporting.';
   }catch(error){message(error.message)}
   finally{button.disabled=$('videoVoice').disabled=false;button.textContent='Generate narration · uses credits'}
@@ -267,11 +284,12 @@ async function menu(selected='intro'){
   }
   $('videoTemplate').value=selected;$('videoDelete').hidden=!selected.startsWith('draft:');
 }
-$('videoCaption').oninput=()=>{dirty=true};
+$('videoCaption').oninput=()=>{dirty=true;checkpoint()};
+$('videoDate').onchange=checkpoint;
 $('videoTemplate').onchange=async()=>{
   if(busy)return;
   if(dirty && !confirm('Replace your unsaved video edits?')){$('videoTemplate').value=selectedTemplate;return}
-  resetProposal();stop();clearVoice();
+  resetProposal();stop();clearVoice();recovery.begin();
   try{
     const id=$('videoTemplate').value;
     if(id.startsWith('draft:')){
@@ -283,7 +301,7 @@ $('videoTemplate').onchange=async()=>{
     }else{
       scenes=clone(videoTemplates.find(item=>item.id===id).scenes);$('videoCaption').value='';
     }
-    $('videoDelete').hidden=!id.startsWith('draft:');sceneEditor();invalidate();dirty=false;selectedTemplate=id;message('');
+    $('videoDelete').hidden=!id.startsWith('draft:');sceneEditor();invalidate(false);dirty=false;selectedTemplate=id;message('');
   }catch(error){message(error.message)}
 };
 $('videoSave').onclick=async()=>{
@@ -312,13 +330,18 @@ async function loadReel(entry){
   await ready;
   if(busy)throw Error('Finish the current export before opening another Reel.');
   if(dirty && !confirm('Replace your unsaved video edits?'))return false;
-  resetProposal();stop();clearVoice();
+  resetProposal();stop();clearVoice();recovery.begin();
   scenes=clone(entry.scenes);
   $('videoCaption').value=entry.caption;
+  const voiceId=entry.voice?.voiceId || entry.voiceId;
+  if(voiceId){
+    if(![...$('videoVoice').options].some(v=>v.value===voiceId))$('videoVoice').add(new Option('Saved voice selection',voiceId));
+    $('videoVoice').value=voiceId;
+  }
   if(entry.voice)await attachVoice(entry.voice);
   $('videoTemplate').value=selectedTemplate=videoTemplates.some(t=>t.id===entry.id)?entry.id:'blank';
   $('videoDelete').hidden=true;
-  sceneEditor();invalidate();dirty=false;message('');
+  sceneEditor();invalidate(false);dirty=false;message('');
   return true;
 }
 // Rendering helpers are also used by the explicit browser export regression test.
@@ -326,7 +349,7 @@ function snapshotReel(){
   if(busy)throw Error('Wait for the MP4 export to finish.');
   const recording=voice?{...voice}:null;
   if(recording)delete recording.audioBuffer;
-  return clone({id:selectedTemplate,scenes,caption:$('videoCaption').value,voice:recording});
+  return clone({id:selectedTemplate,scenes,voiceId:$('videoVoice').value,caption:$('videoCaption').value,voice:recording});
 }
 async function renderPlanned(entry,options){
   cleanScenes(entry.scenes);
@@ -378,7 +401,7 @@ $('draftReel').onclick=async()=>{
 $('applyReel').onclick=()=>{
   if(!proposal || busy || $('draftReel').disabled)return;
   if((dirty || voice) && !confirm('Replace your current edits, caption and narration with this draft?'))return;
-  stop();clearVoice();
+  stop();clearVoice();recovery.begin();
   scenes=clone(proposal.scenes);
   $('videoCaption').value=proposal.caption;
   selectedTemplate=$('videoTemplate').value='blank';
