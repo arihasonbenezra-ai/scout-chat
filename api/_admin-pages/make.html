@@ -29,6 +29,8 @@
     <button id="disconnect" hidden>Disconnect</button>
     <button id="sync" hidden>Sync now</button>
   </div>
+  <label>Launch plan<select id="launchDay"><option value="">Choose a day to load its template…</option></select></label>
+  <p id="launchHint" role="status"></p>
   <p id="igNotice" role="status"></p>
   <main id="create" class="editor">
     <section>
@@ -37,6 +39,7 @@
       <div id="recreateTools">
         <button id="recreatePost" aria-haspopup="dialog">Recreate with AI</button>
         <button id="restorePost" hidden>Restore original</button>
+        <button id="writeExample">Write your own example</button>
         <p id="pairedScreen"></p>
       </div>
       <div class="row">
@@ -216,10 +219,11 @@
   <script src="draw-product-post.js?v=2b098ef3"></script>
   <script src="posts.js?v=42587241"></script>
   <script src="draw.js?v=ca2ce49f"></script>
-  <script src="editor.js?v=8fedadd2"></script>
+  <script src="launch.js?v=1"></script>
+  <script src="editor.js?v=launch1"></script>
   <script src="recreate.js?v=6fa602d7"></script>
-  <script src="instagram.js?v=f3f43577"></script>
+  <script src="instagram.js?v=launch1"></script>
   <script src="reddit.js?v=816e10c2"></script>
-  <script type="module" src="video-editor.js?v=ad91abea"></script>
+  <script type="module" src="video-editor.js?v=launch1"></script>
 </body>
 </html>

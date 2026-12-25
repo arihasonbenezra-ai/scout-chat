@@ -8,7 +8,22 @@ const originals = new Map();
 const exampleFields = {question:'exampleQuestion',answer:'exampleAnswer',feedback:'exampleFeedback'};
 let current,hasExample=false;
 EzzyArt.paint(document.querySelector('.brand svg'),'default');
-for (const [slug,p] of Object.entries(posts)) picker.add(new Option(p.title,slug));
+const starters=document.createElement('optgroup'),examples=document.createElement('optgroup');
+starters.label='Reusable templates';
+examples.label='Product examples';
+for(const [slug,p] of Object.entries(launchPlan.images))starters.append(new Option(p.title,slug));
+for(const [slug,p] of Object.entries(posts))examples.append(new Option(p.title,slug));
+picker.append(starters,examples);
+Object.assign(posts,launchPlan.images);
+picker.value='meet-ezzy';
+byId('writeExample').onclick=()=>{
+  render();
+  if(!originals.has(current))originals.set(current,{template:current,format:byId('format').value,values:drafts.get(current),caption:byId('caption').value});
+  hasExample=true;
+  byId('exampleEditor').open=true;
+  render();
+  byId('exampleQuestion').focus();
+};
 for (const name of EzzyArt.names) byId('expression').add(new Option(name[0].toUpperCase()+name.slice(1),name));
 
 function render() {
@@ -30,8 +45,9 @@ function render() {
   byId('recreateTools').hidden=!product && !originals.has(current);
   byId('recreatePost').hidden=!product;
   byId('restorePost').hidden=!originals.has(current);
+  byId('writeExample').hidden=!product || hasExample;
   byId('pairedScreen').textContent=product && !custom && !hasExample ?
-    'Includes “'+ProductVisuals.metadata(values.screen).name+'”. Choose From scratch to use your own screenshot.' : '';
+    'Includes “'+ProductVisuals.metadata(values.screen).name+'”. Write your own example for a different role, or choose From scratch for a screenshot.' : '';
   byId('screenControls').hidden=!product || !custom || hasExample;
   byId('exampleEditor').hidden=!product || !hasExample;
   byId('screenSource').textContent=ProductVisuals.metadata(values.screen)?.illustrative?'Captured from the marketing site · illustrative coaching example.':'Uploaded screenshot · saved in this browser.';
@@ -63,8 +79,9 @@ function render() {
 function loadTemplate() {
   current = picker.value;
   const post = drafts.get(current) || posts[current];
+  if(launchPlan.images[current] && !drafts.has(current))byId('format').value=current==='demo'?'1350':'1920';
   hasExample=!!post.example;
-  byId('exampleEditor').open=false;
+  byId('exampleEditor').open=hasExample;
   for(const [key,id] of Object.entries(exampleFields)) byId(id).value=post.example?.[key] || '';
   for (const key of fields) byId(key).value = post[key] ?? (key==='label' ? post.title : key==='screen' ? 'strength' : key==='screenNote' ? ProductVisuals.metadata(post.screen || 'strength')?.description || '' : '');
   render();

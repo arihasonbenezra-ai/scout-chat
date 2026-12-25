@@ -136,6 +136,34 @@ setTimeout(async()=>{
     if(el('redditCopyFallback').hidden || !el('redditClipboardText').value.startsWith('An edited title'))throw Error('Full post clipboard fallback lost the title');
     el('redditDelete').click();
     if(el('redditSaved').options.length!==1 || el('redditBody').value==='')throw Error('Reddit delete lost editor copy');
+    if(el('launchDay').options.length!==21)throw Error('Incomplete launch menu');
+    await document.fonts.ready;
+    for(const [index,item] of launchPlan.entries.entries()){
+      el('launchDay').value=String(index);
+      await el('launchDay').onchange();
+      if(!el('launchHint').textContent.includes(item.name))throw Error('Missing template '+index);
+      if(item.scenes){
+        const v=window.EzzyVideo;
+        if(el('video').hidden || el('videoTemplate').value!==item.id || el('videoCaption').value!==item.caption)
+          throw Error('Wrong Reel '+index);
+        const timing=v.timeline(item.scenes);
+        for(const cue of timing.cues)v.drawVideoFrame(document.createElement('canvas'),item.scenes,timing,cue,true);
+      }else{
+        if(el('create').hidden || el('post').value!==item.id || el('headline').value!==item.headline ||
+          el('format').value!==(item.example?'1350':'1920') || el('error').textContent)
+          throw Error('Wrong post '+index+' '+el('error').textContent);
+        if(item.example && !el('out').alt.includes(item.example.answer))throw Error('Wrong conversation');
+        if(item.options && !item.options.every(o=>el('launchHint').textContent.includes(o)))throw Error('Missing poll choices');
+      }
+    }
+    template('resume');
+    el('writeExample').click();
+    if(el('exampleEditor').hidden || el('download').hasAttribute('href'))throw Error('Incomplete custom conversation');
+    el('exampleQuestion').value='What changed?';
+    el('exampleAnswer').value='We simplified setup.';
+    el('exampleFeedback').value='Explain the change.';
+    render();
+    if(!el('out').alt.includes('simplified setup') || !el('download').hasAttribute('href'))throw Error('Cannot replace role');
     window.finish({passed:panels.map(tab=>tab.dataset.panel)});
   }catch(error){window.finish({error:error.message})}
 },300);

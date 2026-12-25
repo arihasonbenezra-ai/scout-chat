@@ -1,8 +1,9 @@
-import {videoTemplates,cleanScenes} from './video-templates.js?v=d530a450';
+import {videoTemplates as presets,cleanScenes} from './video-templates.js?v=d530a450';
 import {drawVideoFrame,timeline,renderMp4} from './video-render.js?v=ce1a15d5';
 
 import {installVideoPlayback} from './video-playback.js?v=6e438883';
 
+const videoTemplates=[...presets,...launchPlan.videos];
 const $=id=>document.getElementById(id);
 const clone=value=>structuredClone(value);
 const message=text=>{$('videoMessage').textContent=text};
@@ -254,7 +255,10 @@ async function menu(selected='intro'){
   try{saved=await drafts('all')}catch{saved=[];message('Saved drafts are unavailable in this browser. You can still edit and export.')}
   $('videoTemplate').replaceChildren();
   const starters=document.createElement('optgroup');starters.label='Starter videos';
-  for(const item of videoTemplates)starters.append(new Option(item.name,item.id));
+  const reusable=document.createElement('optgroup');reusable.label='Reusable templates';
+  for(const item of launchPlan.videos)reusable.append(new Option(item.name,item.id));
+  $('videoTemplate').append(reusable);
+  for(const item of presets)starters.append(new Option(item.name,item.id));
   $('videoTemplate').append(starters);
   if(saved.length){
     const group=document.createElement('optgroup');group.label='Saved video drafts';
@@ -263,6 +267,7 @@ async function menu(selected='intro'){
   }
   $('videoTemplate').value=selected;$('videoDelete').hidden=!selected.startsWith('draft:');
 }
+$('videoCaption').oninput=()=>{dirty=true};
 $('videoTemplate').onchange=async()=>{
   if(busy)return;
   if(dirty && !confirm('Replace your unsaved video edits?')){$('videoTemplate').value=selectedTemplate;return}
@@ -302,6 +307,18 @@ $('videoDelete').onclick=async()=>{
 sceneEditor();
 document.fonts.ready.then(paint);
 ProductVisuals.ready.then(()=>{sceneEditor();paint()});
-menu().catch(error=>message(error.message));
+const ready=menu().catch(error=>message(error.message));
+async function loadReel(entry){
+  await ready;
+  if(busy)throw Error('Finish the current export before opening another Reel.');
+  if(dirty && !confirm('Replace your unsaved video edits?'))return false;
+  stop();clearVoice();
+  scenes=clone(entry.scenes);
+  $('videoCaption').value=entry.caption;
+  $('videoTemplate').value=selectedTemplate=entry.id;
+  $('videoDelete').hidden=true;
+  sceneEditor();invalidate();dirty=false;message('');
+  return true;
+}
 // Rendering helpers are also used by the explicit browser export regression test.
-window.EzzyVideo={renderMp4,drawVideoFrame,timeline,videoTemplates};
+window.EzzyVideo={loadReel,renderMp4,drawVideoFrame,timeline,videoTemplates};

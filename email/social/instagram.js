@@ -165,6 +165,32 @@
     else originals.delete(slug);
     picker.dispatchEvent(new Event('change'));
   }
+  const launch=$('launchDay');
+  launchPlan.entries.forEach((entry,index)=>{
+    launch.add(new Option('Week '+entry.week+' · '+entry.day+' · '+entry.name,String(index)));
+  });
+  launch.onchange=async()=>{
+    if(!launch.value)return;
+    const entry=launchPlan.entries[Number(launch.value)];
+    launch.value='';
+    try{
+      if(entry.scenes){
+        if(!window.EzzyVideo)throw Error('Video is loading. Please select the day again.');
+        if(!await window.EzzyVideo.loadReel(entry))return;
+        panel('video');
+      }else{
+        const {id,headline,body,example,caption}=entry;
+        if(drafts.has(id) && !confirm('Load this day and replace the current '+entry.name+' edits? Saved drafts will stay in Library.'))return;
+        const values={...launchPlan.images[id],headline,body:body || '',example};
+        openPost({template:id,values,format:id==='demo'?'1350':'1920',caption:caption || ''});
+        panel('create');
+      }
+      $('launchHint').textContent='Week '+entry.week+' · '+entry.day+' · '+entry.name+' · '+entry.format+
+        (entry.options?' — Download PNG and add an Instagram poll with “'+entry.options.join('” and “')+'”.':
+        entry.format.startsWith('Story')?' — Download PNG and share in Instagram.':'');
+    }catch(error){notice(error.message)}
+  };
+  for(const id of ['post','videoTemplate','format'])$(id).addEventListener('change',()=>{$('launchHint').textContent=''});
   setupRecreation({call,snapshot,apply:(post,original,warning)=>{
     openPost(post,originals.get(current) || original);
     notice(warning || 'Version applied. Restore original brings back your starting post.');
